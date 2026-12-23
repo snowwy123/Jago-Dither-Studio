@@ -37,6 +37,22 @@ addEventListener('change',e=>{
  i._was=i.value;send(i,'input');fill();
 },true);
 
+/* ---------- Sliders: a studio's own range input, drawn as the same row ---------- */
+// The range keeps its events and Undo. An <output data-own> is written by the studio; any other is written here.
+const percent=r=>+r.max<=1&&+r.min>=-1;
+const reading=r=>percent(r)?Math.round(r.value*100)+'%':Number(r.value).toFixed(+r.step<1?+r.step<.1?2:1:0);
+function paint(r){const label=r.parentElement;let out=label.querySelector(':scope>output');if(!out)label.append(out=document.createElement('output'));if(!out.hasAttribute('data-own')){const text=reading(r);if(out.textContent!==text)out.textContent=text}const p=(r.value-r.min)/(r.max-r.min||1)*100;if(label._p!==p){label._p=p;label.style.setProperty('--p',p)}}
+function slides(root=document){for(const r of all('.fields label>input[type=range]:not([data-plain])',root)){r.parentElement.classList.add('slide');paint(r)}}
+addEventListener('input',e=>{if(e.target.type==='range'&&e.target.closest('.slide'))paint(e.target)});
+// Double-click a slider to type its value.
+addEventListener('dblclick',e=>{
+ const label=e.target.closest?.('.slide'),r=label?.querySelector('input[type=range]');if(!r||r.disabled||label.querySelector('.typed'))return;
+ const k=percent(r)?100:1,typed=document.createElement('input');let over=false;Object.assign(typed,{className:'typed',type:'number',value:Number((r.value*k).toFixed(3))});typed.dataset.free='';typed.setAttribute('aria-label',own(label));
+ const done=keep=>{if(over)return;over=true;const v=Number(typed.value)/k;typed.remove();if(!keep||!Number.isFinite(v))return;r.value=v;send(r,'input');send(r,'change')};
+ typed.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')done(true);else if(e.key==='Escape'){e.preventDefault();done(false)}};typed.onblur=()=>done(true);typed.onchange=typed.oninput=e=>e.stopPropagation();
+ label.append(typed);typed.focus();typed.select();
+});
+
 function choose(select,value){if(select.value===value)return;select.value=value;send(select,'input');send(select,'change')}
 // <select data-seg> becomes a row of buttons; the select keeps the value.
 const segs=[];
@@ -52,7 +68,7 @@ function menus(){for(const menu of all('[popover]')){
  all('[data-press]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.press)?.click());
 }
 // The bridge adds Send and Resources to the app menu; Send earns a place in the bar.
-function placeSend(){const by=id=>document.getElementById(id),put=()=>{const send=by('sendToStudio');if(send&&send.parentElement!==by('sendSlot')){send.textContent='Send…';send.title='Send to another Jago studio';by('sendSlot').append(send)}by('helpBtn').textContent='Help and shortcuts'};requestAnimationFrame(()=>requestAnimationFrame(put));setTimeout(put,800)}
+function placeSend(){const by=id=>document.getElementById(id),put=()=>{const send=by('sendToStudio');if(send&&send.parentElement!==by('sendSlot')){send.textContent='Send…';send.title='Send to another Jago studio';by('sendSlot').append(send)}const help=by('helpBtn')||by('help');if(help)help.textContent='Help and shortcuts'};requestAnimationFrame(()=>requestAnimationFrame(put));setTimeout(put,800)}
 
 /* ---------- Find anything ---------- */
 const own=e=>[...e.childNodes].filter(c=>c.nodeType===3).map(c=>c.textContent).join(' ').replace(/\s+/g,' ').trim().replace(/…$/,'');
@@ -72,5 +88,5 @@ function finder(collect,blocked=()=>false){
  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopImmediatePropagation();dlg.open?dlg.close():open()}},true);
  return open;
 }
-return {all,icon,hooks,range,dress,fill,choose,segments,syncSegments,pick,menus,placeSend,own,flash,finder};
+return {all,icon,hooks,range,dress,fill,slides,paint,choose,segments,syncSegments,pick,menus,placeSend,own,flash,finder};
 })();

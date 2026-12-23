@@ -8,7 +8,7 @@
   const usual = Dither.settings({}),
     from = (path, root) => path.split('.').reduce((at, key) => at?.[key], root);
   // Older projects can leave out newer settings; those show their usual value.
-  const read = (path) => from(path, opts) ?? from(path, usual);
+  const read = (path) => from(path, opts) ?? from(path, usual) ?? from(path.replace('inks.3.', 'inks.2.'), usual);
   // Each part of the project validates its own settings, so one change always takes one route.
   function put(path, value, record = true) {
     if (busy) return;

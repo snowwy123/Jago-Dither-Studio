@@ -7,11 +7,12 @@
     poster: ['#2866ab', '#ef693e', '#edc442'],
     botanical: ['#215b48', '#7f963b', '#cf9550'],
     noir: ['#242d34', '#d94246', '#daa84c'],
-    candy: ['#6550a6', '#ef739a', '#34a4a4']
+    candy: ['#6550a6', '#ef739a', '#34a4a4'],
+    press: ['#00a0d8', '#e5007e', '#ffe600', '#1a1718']
   };
-  const names = { ocean: 'Ocean, petal and sun', poster: 'Blue and orange poster', botanical: 'Botanical greens', noir: 'Black and scarlet', candy: 'Candy duotone' };
-  const count = (name) => (name === 'ocean' ? 3 : 2);
-  $('benchInks').innerHTML = [0, 1, 2]
+  const names = { ocean: 'Ocean, petal and sun', poster: 'Blue and orange poster', botanical: 'Botanical greens', noir: 'Black and scarlet', candy: 'Candy duotone', press: 'Full colour press: cyan, magenta, yellow and black' };
+  const count = (name) => (name === 'press' ? 4 : name === 'ocean' ? 3 : 2);
+  $('benchInks').innerHTML = [0, 1, 2, 3]
     .map((i) => {
       const at = 'riso.inks.' + i + '.',
         dial = (label, key, unit, min, max, extra = '') =>
@@ -48,10 +49,17 @@
     change((r) => {
       r.enabled = true;
       r.solo = -1;
+      const press = name === 'press', last = r.separation === 'press';
+      // The press needs black as a fourth ink; the other recipes put their own screens back.
+      r.inks = press ? [...r.inks.slice(0, 3), { ...r.inks[2], ...r.inks[3] }] : r.inks.slice(0, 3);
+      if (press) Object.assign(r, { separation: 'press', screen: 'dots', spacing: 5, grain: 4, gain: 0, paper: '#fffdf6' });
+      else if (last) Object.assign(r, copy(Dither.defaults.riso), { enabled: true, inks: r.inks, seed: r.seed });
+      if (press || last)
+        r.inks.forEach((ink, i) => Object.assign(ink, { angle: (press ? [15, 75, 0, 45] : [15, 75, 45])[i], x: 0, y: 0, density: press ? 96 : 85, spacingScale: 1, spread: 0, roughness: 0 }));
       r.inks.forEach((ink, i) => {
         ink.colour = recipes[name][i];
         ink.enabled = i < count(name);
-        ink.name = ['First ink', 'Second ink', 'Third ink'][i];
+        ink.name = (press ? ['Cyan', 'Magenta', 'Yellow', 'Black'] : ['First ink', 'Second ink', 'Third ink'])[i];
       });
       fn(r);
     });
@@ -81,6 +89,8 @@
   };
   function syncBench() {
     const r = opts.riso;
+    $('benchInks').children[3].hidden = r.inks.length < 4;
+    $('benchSolo').options[4].hidden = r.inks.length < 4;
     $('benchInks').querySelectorAll('summary span').forEach((e, i) => (e.textContent = r.inks[i]?.name || 'Ink ' + (i + 1)));
     for (const b of buttons)
       b.setAttribute('aria-pressed', String(r.enabled && r.inks.every((ink, i) => ink.enabled === i < count(b.dataset.recipe) && (!ink.enabled || ink.colour === recipes[b.dataset.recipe][i]))));

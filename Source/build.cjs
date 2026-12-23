@@ -85,7 +85,9 @@ for (const [marker, content] of [
   ["MOTION_MODEL", read("motion-model.cjs")],
   [
     "ENGINE",
-    read("riso.js") +
+    read("tone-engine.js") +
+      "\n" +
+      read("riso.js") +
       "\n" +
       read("optics-engine.js") +
       "\n" +
@@ -112,7 +114,9 @@ for (const [marker, content] of [
       ) +
       ";\nconst engineSource = " +
       JSON.stringify(
-        read("riso.js") +
+        read("tone-engine.js") +
+          "\n" +
+          read("riso.js") +
           "\n" +
           read("optics-engine.js") +
           "\n" +
@@ -168,6 +172,8 @@ for (const [marker, content] of [
       JSON.stringify(gallery) +
       ";\n" +
       read("example-gallery.js") +
+      "\n" +
+      read("tone-ui.js") +
       "\n" +
       read("shell.js"),
   ],

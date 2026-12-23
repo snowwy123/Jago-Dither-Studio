@@ -3,8 +3,12 @@
 (function (root) {
   'use strict';
   const Riso = typeof module !== 'undefined' ? require('./riso.js') : root.JagoRiso;
+  const Tone = typeof module !== 'undefined' ? require('./tone-engine.js') : root.JagoTone;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const methods = [
+    'bluenoise',
+    'hilbert',
+    'fan',
     'bayer16',
     'jjn',
     'stucki',
@@ -44,6 +48,7 @@
     brightness: 0,
     contrast: 15,
     gamma: 1,
+    curve: Tone.curve(),
     saturation: 100,
     strength: 100,
     invert: false,
@@ -167,17 +172,17 @@
     if (
       !['off', 'duo', 'trio'].includes(s.mapMode) ||
       !['none', 'tide', 'boil', 'roll', 'shimmer', 'rings', 'weave'].includes(s.temporal) ||
-      !['off', 'bayer4', 'dots', 'lines', 'crosshatch', 'grain', 'diamonds', 'custom'].includes(
+      !['off', 'bayer4', 'dots', 'lines', 'crosshatch', 'grain', 'bluenoise', 'diamonds', 'custom'].includes(
         s.duet
       )
     )
       throw Error('Invalid print effect.');
     if (
       !Array.isArray(s.tile) ||
-      s.tile.length !== 16 ||
-      s.tile.some((v) => !Number.isInteger(v) || v < 0 || v > 15)
+      ![16, 64].includes(s.tile.length) ||
+      s.tile.some((v) => !Number.isInteger(v) || v < 0 || v >= s.tile.length)
     )
-      throw Error('A custom tile needs 16 values from 0 to 15.');
+      throw Error('A custom tile needs 16 or 64 steps.');
     if (
       !Array.isArray(s.mapColours) ||
       s.mapColours.length !== 3 ||
@@ -186,6 +191,7 @@
       throw Error('Invalid gradient colours.');
     if(!s.selective||!["off","include","exclude"].includes(s.selective.mode)||!["palette","source"].includes(s.selective.retain)||!Array.isArray(s.selective.colours)||s.selective.colours.length>16||s.selective.colours.some(c=>typeof c!=="string"||!/^#[0-9a-f]{6}$/i.test(c))||!Number.isFinite(s.selective.tolerance)||s.selective.tolerance<0||s.selective.tolerance>100)throw Error("Invalid selective colour rules");
     s.selective={...s.selective,colours:[...s.selective.colours]};
+    s.curve=Tone.curve(s.curve);
     s.riso=Riso.settings(s.riso);
     s.studio=Studio.settings(s.studio);
     return Object.fromEntries(
@@ -217,6 +223,7 @@
     return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
   }
   const patternMethods = [
+    'bluenoise',
     'bayer2',
     'bayer4',
     'bayer8',
@@ -236,7 +243,7 @@
     'maze',
     'custom'
   ];
-  const diffusionMethods = ['floyd', 'atkinson', 'burkes', 'sierra', 'jjn', 'stucki', 'sierra3'];
+  const diffusionMethods = ['floyd', 'atkinson', 'burkes', 'sierra', 'jjn', 'stucki', 'sierra3', 'fan'];
   const mod = (v, n) => ((v % n) + n) % n;
   function inkColours(s) {
     return s.mapMode === 'off'
@@ -251,6 +258,8 @@
     const u = (mod(x, 8) + 0.5) / 8 - 0.5,
       v = (mod(y, 8) + 0.5) / 8 - 0.5;
     switch (method) {
+      case 'bluenoise':
+        return Tone.blueNoise()[(y & 63) * 64 + (x & 63)];
       case 'grain':
         return noise(x, y, s.seed);
       case 'ellipse': return clamp(u*u*.9+v*v*3,0,1);
@@ -293,7 +302,10 @@
           ? (mod(x, 8) + 0.5) / 8
           : (mod(y, 8) + 0.5) / 8;
       case 'custom':
-        return (s.tile[mod(y, 4) * 4 + mod(x, 4)] + 0.5) / 16;
+        {
+          const n = s.tile.length === 64 ? 8 : 4;
+          return (s.tile[mod(y, n) * n + mod(x, n)] + 0.5) / s.tile.length;
+        }
       default:
         return 0.5;
     }
@@ -356,7 +368,8 @@
     const temporalAngle = angle * s.temporalCycles;
     const fx = s.animateEffects ? Math.sin(angle) : 1,
       fy = s.animateEffects ? Math.cos(angle) : 1;
-    const contrast = (100 + s.contrast) / 100;
+    const contrast = (100 + s.contrast) / 100,
+      curve = Tone.lut(s.curve);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         let sx = ((x + 0.5) / w) * sw,
@@ -427,6 +440,7 @@
           v = (v - 127.5) * contrast + 127.5 + s.brightness * 2.55;
           if (s.motion === 'breathe') v += Math.sin(angle) * s.amount * 2;
           v = 255 * Math.pow(clamp(v / 255, 0, 1), 1 / s.gamma);
+          if (curve) v = Tone.bend(curve, v);
           if (s.posterize >= 2)
             v =
               (Math.round((v / 255) * (Math.round(s.posterize) - 1)) /
@@ -520,7 +534,15 @@
     };
     const diffusion = diffusionMethods.includes(s.method);
     const taps =
-      s.method === 'jjn'
+      s.method === 'fan'
+        ? [
+            [1, 0, 8 / 16],
+            [-3, 1, 1 / 16],
+            [-2, 1, 1 / 16],
+            [-1, 1, 2 / 16],
+            [0, 1, 4 / 16]
+          ]
+        : s.method === 'jjn'
         ? [
             [1, 0, 7 / 48],
             [2, 0, 5 / 48],
@@ -599,11 +621,14 @@
     const rad = (s.patternAngle * Math.PI) / 180,
       cosine = Math.cos(rad),
       sine = Math.sin(rad);
-    for (let y = 0; y < h; y++) {
-      const dir = diffusion && s.serpentine && y % 2 ? -1 : 1;
-      for (let step = 0; step < w; step++) {
-        const x = dir === 1 ? step : w - step - 1,
-          i = y * w + x;
+    // The winding path carries its last sixteen errors along with it, newest strongest.
+    const winding = s.method === 'hilbert',
+      carried = new Float32Array(48),
+      share = Array.from({ length: 16 }, (_, k) => 16 ** (-k / 15)),
+      total = share.reduce((a, b) => a + b, 0);
+    let tail = 0;
+    const print = (x, y, dir) => {
+        const i = y * w + x;
         const px = Math.floor((x * cosine - y * sine) / s.patternScale + s.patternX);
         const py = Math.floor((x * sine + y * cosine) / s.patternScale + s.patternY);
         let threshold = pattern(s.method, px, py, s);
@@ -619,7 +644,18 @@
         if (s.motion === 'crawl')
           shift += Math.sin(angle + noise(x, y, s.seed) * Math.PI * 2) * s.amount * 3;
         const value = [0, 1, 2].map((c) => samples[i * 3 + c] + shift);
+        if (winding)
+          for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            for (let k = 0; k < 16; k++) sum += carried[((tail - k + 16) & 15) * 3 + c] * share[k];
+            value[c] += (sum / total) * (s.strength / 100);
+          }
         const color = nearest(...value);
+        if (winding) {
+          tail = (tail + 1) & 15;
+          const empty = s.transparent && alpha[i] === 0;
+          for (let c = 0; c < 3; c++) carried[tail * 3 + c] = empty ? 0 : clamp(value[c] - color[c], -255, 255);
+        }
         const printed = s.reverseInks
           ? palette[palette.length - 1 - palette.indexOf(color)]
           : color;
@@ -643,8 +679,13 @@
               samples[j * 3 + c] += ((value[c] - color[c]) * weight * s.strength) / 100;
           }
         }
+    };
+    if (winding) Tone.wander(w, h, (x, y) => print(x, y, 1));
+    else
+      for (let y = 0; y < h; y++) {
+        const dir = diffusion && s.serpentine && y % 2 ? -1 : 1;
+        for (let step = 0; step < w; step++) print(dir === 1 ? step : w - step - 1, y, dir);
       }
-    }
     const protectedCells=rawSamples?new Uint8Array(w*h):null;
     if(rawSamples){const colours=s.selective.colours.map(rgb),distance=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2,threshold=(s.selective.tolerance/100*441.673)**2;for(let i=0;i<w*h;i++){const raw=Array.from(rawSamples.subarray(i*3,i*3+3)),picked=colours.some(c=>distance(raw,c)<=threshold+.001),apply=s.selective.mode==="include"?picked:!picked;if(apply)continue;protectedCells[i]=1;const colour=s.selective.retain==="source"?raw:palette.reduce((best,c)=>distance(raw,c)<distance(raw,best)?c:best,palette[0]);out.set([...colour,s.transparent?alpha[i]:255],i*4);}}
     return {

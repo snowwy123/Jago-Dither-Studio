@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 (function (root) {
   "use strict";
+  const Tone = typeof module !== "undefined" ? require("./tone-engine.js") : root.JagoTone;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
     rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)),
     hex = (c) => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c);
@@ -73,7 +74,7 @@
         "ellipses",
         "crosshatch",
       ].includes(s.screen) ||
-      !["colour", "tonal"].includes(s.separation)
+      !["colour", "tonal", "press"].includes(s.separation)
     )
       throw Error("Invalid print bench settings.");
     for (const [k, a, b] of [
@@ -85,7 +86,7 @@
       ["gain", -50, 70],
       ["seed", 0, 999999],
       ["registrationMotion", 0, 12],
-      ["solo", -1, 2],
+      ["solo", -1, 3],
     ])
       if (!Number.isFinite(s[k]) || s[k] < a || s[k] > b)
         throw Error("Invalid print bench " + k);
@@ -93,9 +94,9 @@
       !Number.isInteger(s.solo) ||
       !Number.isInteger(s.seed) ||
       !Array.isArray(s.inks) ||
-      s.inks.length !== 3
+      ![3, 4].includes(s.inks.length)
     )
-      throw Error("Use one to three inks.");
+      throw Error("Use one to four inks.");
     s.inks = s.inks.map((i) => {
       if (!hex(i.colour) || typeof i.enabled !== "boolean")
         throw Error("Invalid printing ink.");
@@ -166,6 +167,7 @@
       basis = s.inks.map((i) => rgb(i.colour).map((c) => c / 255)),
       lut = colourTable(s.inks),
       tone = s.inks.map(() => new Float32Array(count)),
+      curve = Tone.lut(options.curve),
       alpha = new Uint8ClampedArray(count),
       protectedPixels = new Uint8Array(count),
       original = new Uint8ClampedArray(count * 3),
@@ -241,16 +243,23 @@
             0.5 +
             (options.brightness || 0) / 255;
           v = Math.pow(clamp(v, 0, 1), 1 / (options.gamma || 1));
+          if (curve) v = Tone.bend(curve, v * 255) / 255;
           return options.invert ? 1 - v : v;
         });
         const key =
             (Math.round(c[0] * 15) << 8) |
             (Math.round(c[1] * 15) << 4) |
             Math.round(c[2] * 15),
-          dark = 1 - (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722);
+          dark = 1 - (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722),
+          // Four-colour press: black takes over the shared grey as tones deepen.
+          black = s.separation === "press" && n === 4 && s.inks[3].enabled ? Math.pow(1 - Math.max(...c), 1.4) : 0;
         for (let i = 0; i < n; i++)
           tone[i][k] = protectedPixels[k]
             ? 0
+            : s.separation === "press"
+              ? i === 3
+                ? black
+                : clamp((1 - c[i] - black) / Math.max(0.02, 1 - black), 0, 1)
             : s.separation === "colour"
               ? lut[key * n + i]
               : clamp(Math.pow(dark, 1 + i * 0.8) * (i === 0 ? 1 : 0.8), 0, 1);

@@ -13,7 +13,10 @@ Object.assign(methodHints, {
   scales: 'Offset curved marks, like overlapping fish scales.',
   sparkles: 'Cross-shaped marks that gather into little stars.',
   maze: 'Small blocks of horizontal and vertical lines that find their own way.',
-  custom: 'Your own repeating 4 × 4 threshold tile. Paint it below.'
+  bluenoise: 'Dots kept evenly apart at every tone. Smooth like film, with no grid and no worms.',
+  hilbert: 'Tone travels along one winding path that folds through the whole picture.',
+  fan: 'Pushes tone forward and trails it behind, for clean, quiet highlights.',
+  custom: 'Your own repeating tile. Paint it below.'
 });
 function reverseInks() {
   closeInk();
@@ -40,35 +43,6 @@ function syncEffects() {
   $('extractPalette').disabled = $('paletteList').inert;
   for (let i = 0; i < 3; i++) $('map' + i).value = opts.mapColours[i];
   $('mapPreview').style.background = 'linear-gradient(to right,' + Dither.inkColours(opts).join(',') + ')';
-  const focused = document.activeElement?.dataset.tile;
-  $('tileEditor').replaceChildren();
-  opts.tile.forEach((v, i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.tile = i;
-    b.textContent = v + 1;
-    b.style.background =
-      'rgb(' + [0, 0, 0].map(() => Math.round((v / 15) * 230 + 15)).join(',') + ')';
-    b.style.color = v < 8 ? '#fff' : '#111';
-    b.setAttribute(
-      'aria-label',
-      'Row ' +
-        (Math.floor(i / 4) + 1) +
-        ', column ' +
-        ((i % 4) + 1) +
-        ', threshold ' +
-        (v + 1) +
-        '. Paint selected value.'
-    );
-    b.onclick = () => {
-      opts.tile[i] = Math.max(1, Math.min(16, Math.round(+$('tileBrush').value) || 1)) - 1;
-      remember();
-      sync();
-      requestPrint();
-    };
-    $('tileEditor').append(b);
-    if (focused === String(i)) b.focus({ preventScroll: true });
-  });
 }
 function layerFill(g, l, box) {
   if (!l.fillMode || l.fillMode === 'solid') return l.colour;
@@ -225,28 +199,6 @@ for (const b of document.querySelectorAll('[data-map-preset]'))
     sync();
     requestPrint();
   };
-$('tileChecks').onclick = () => {
-  opts.tile = [...Dither.defaults.tile];
-  remember();
-  sync();
-  requestPrint();
-};
-$('tileDiagonal').onclick = () => {
-  opts.tile = Array.from({ length: 16 }, (_, i) => (((i % 4) + Math.floor(i / 4)) % 4) * 4);
-  remember();
-  sync();
-  requestPrint();
-};
-$('tileShuffle').onclick = () => {
-  opts.tile = Array.from({ length: 16 }, (_, i) => i);
-  for (let i = 15; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [opts.tile[i], opts.tile[j]] = [opts.tile[j], opts.tile[i]];
-  }
-  remember();
-  sync();
-  requestPrint();
-};
 $('resetEffects').onclick = () => {
   for (const key of [
     'rowSlip',

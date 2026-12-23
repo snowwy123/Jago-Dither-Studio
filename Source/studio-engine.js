@@ -453,7 +453,9 @@
     return out;
   }
 
+  const Tone = typeof module !== "undefined" ? require("./tone-engine.js") : root.JagoTone;
   function tones(src, opts) {
+    const curve = Tone.lut(opts.curve);
     const out = image(src.width, src.height),
       bg = rgb(opts.studio.background);
     for (let i = 0; i < src.data.length; i += 4) {
@@ -485,6 +487,7 @@
           127.5 +
           opts.brightness * 2.55;
         v = 255 * Math.pow(clamp(v / 255), 1 / opts.gamma);
+        if (curve) v = Tone.bend(curve, v);
         if (opts.posterize >= 2)
           v =
             (Math.round((v / 255) * (opts.posterize - 1)) /

@@ -132,17 +132,18 @@
       </div>
       <div data-for="tile" id="tileControls">
         <h3>Your tile</h3>
-        <p class="help">Low numbers print sooner. Choose a value, then paint squares.</p>
+        <label>Squares<select id="tileSize"><option value="4">4 × 4</option><option value="8">8 × 8</option></select></label>
+        <p class="help">Dark squares print sooner. Choose a step, then drag across squares. Alt-click picks a step up.</p>
         <div id="tileEditor" aria-label="Custom dither tile"></div>
-        <label data-unit="/ 16">Value to paint<input id="tileBrush" type="number" min="1" max="16" value="1"></label>
-        <div class="acts"><button id="tileChecks" class="btn">Checks</button><button id="tileDiagonal" class="btn">Staircase</button><button id="tileShuffle" class="btn">Scatter</button></div>
+        <label data-unit="/ 16" id="tileBrushOf">Step to paint<input id="tileBrush" type="number" min="1" max="16" value="1"></label>
+        <div class="acts"><button id="tileChecks" class="btn">Checks</button><button id="tileDiagonal" class="btn">Staircase</button><button id="tileDot" class="btn">Growing dot</button><button id="tileShuffle" class="btn">Scatter</button><button id="tileFlip" class="btn">Reverse</button></div>
       </div>
       <details data-for="diffusion" id="diffusionControls"><summary>Scatter</summary>
         <label data-unit="px">Reach<input id="diffusionReach" data-set="diffusionReach" type="number" min="1" max="3"></label>
         <label class="check"><input id="serpentine" data-set="serpentine" type="checkbox">Alternate direction each row</label>
       </details>
       <details><summary>Second pattern</summary>
-        <label>In the highlights<select id="duet" data-set="duet"><option value="off">None</option><option value="bayer4">Checks</option><option value="ellipse">Ovals</option><option value="dots">Dots</option><option value="lines">Lines</option><option value="crosshatch">Crosshatch</option><option value="grain">Freckles</option><option value="diamonds">Diamonds</option><option value="custom">Your tile</option></select></label>
+        <label>In the highlights<select id="duet" data-set="duet"><option value="off">None</option><option value="bayer4">Checks</option><option value="ellipse">Ovals</option><option value="dots">Dots</option><option value="lines">Lines</option><option value="crosshatch">Crosshatch</option><option value="grain">Freckles</option><option value="bluenoise">Even sand</option><option value="diamonds">Diamonds</option><option value="custom">Your tile</option></select></label>
         <div data-for="duet"><label data-unit="%">Where they meet<input id="duetBalance" data-set="duetBalance" type="number" min="0" max="100"></label><label data-unit="%">Blend<input id="duetSoftness" data-set="duetSoftness" type="number" min="1" max="100"></label></div>
       </details>
       <details><summary>Grain and placement</summary>
@@ -186,6 +187,11 @@
   <label>Brightness<input id="brightness" data-set="brightness" type="number" min="-100" max="100"></label>
   <label>Contrast<input id="contrast" data-set="contrast" type="number" min="-90" max="100"></label>
   <label>Midtones<input id="gamma" data-set="gamma" type="number" min="0.25" max="3" step="0.05"></label>
+  <details id="curveCard"><summary>Tone curve</summary>
+    <canvas id="curveView" tabindex="0" role="application" width="512" height="320"></canvas>
+    <p class="help">Dark tones are on the left. Click to add a point, drag to bend, pull a point away to remove it.</p>
+    <div class="acts"><button id="curveStraight" class="btn">Straight</button><button id="curveSoft" class="btn">Soft</button><button id="curvePunch" class="btn">Punchy</button><button id="curveLift" class="btn">Open shadows</button><button id="curveFold" class="btn">Folded</button></div>
+  </details>
   <details><summary>More picture controls</summary>
     <label data-unit="%">Colour<input id="saturation" data-set="saturation" type="number" min="0" max="200"></label>
     <label data-unit="%">Edges<input id="edge" data-set="edge" type="number" min="0" max="100"></label>
@@ -230,12 +236,12 @@
     <label>Ink spread<input id="benchGain" data-set="riso.gain" type="number" min="-50" max="70"></label>
     <label data-unit="%">Ink texture<input id="benchGrain" data-set="riso.grain" type="number" min="0" max="80"></label>
     <details><summary>Paper, split and movement</summary>
-      <label>Split the picture by<select id="benchSeparation" data-set="riso.separation"><option value="colour">Colour</option><option value="tonal">Light and dark</option></select></label>
+      <label>Split the picture by<select id="benchSeparation" data-set="riso.separation"><option value="colour">Colour</option><option value="tonal">Light and dark</option><option value="press">Full colour press</option></select></label>
       <label data-unit="%">Paper texture<input id="benchPaperGrain" data-set="riso.paperGrain" type="number" min="0" max="50"></label>
       <label data-unit="%">Paper fibres<input id="benchPaperFibres" data-set="riso.paperFibres" data-scale="100" type="number" min="0" max="100"></label>
       <label data-unit="%">Paper soaks up<input id="benchAbsorption" data-set="riso.absorption" data-scale="100" type="number" min="0" max="100"></label>
       <label data-unit="px" title="A slow, seamless shift between the inks. Press Play to see it">Moving misprint<input id="benchMotion" data-set="riso.registrationMotion" type="number" min="0" max="12"></label>
-      <label>Show<select id="benchSolo" data-set="riso.solo"><option value="-1">All inks</option><option value="0">Only ink 1</option><option value="1">Only ink 2</option><option value="2">Only ink 3</option></select></label>
+      <label>Show<select id="benchSolo" data-set="riso.solo"><option value="-1">All inks</option><option value="0">Only ink 1</option><option value="1">Only ink 2</option><option value="2">Only ink 3</option><option value="3">Only ink 4</option></select></label>
       <label>Texture seed<input id="benchSeed" data-set="riso.seed" type="number" min="0" max="999999" data-free></label>
     </details>
     <div class="acts"><button id="benchSurprise" class="btn">Mix inks for me</button><button id="benchShuffle" class="btn">Shuffle texture</button><button id="benchPlates" class="btn" title="Coverage masks for each ink. Needs Own screen">Export ink plates…</button></div>

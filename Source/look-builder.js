@@ -94,10 +94,11 @@
   const styles = {
     dither: {
       bayer4: ["Classic", "Ordered, Bayer 4"], atkinson: ["Soft scatter", "Atkinson"], floyd: ["Detailed", "Floyd–Steinberg"],
+      bluenoise: ["Even sand", "Blue noise, void and cluster"], hilbert: ["Wandering", "Riemersma, along a Hilbert path"], fan: ["Fine drift", "Shiau–Fan"],
       bayer2: ["Bold checks", "Ordered, Bayer 2"], bayer8: ["Fine checks", "Ordered, Bayer 8"], grain: ["Grain", "Fixed random grain"],
       bayer16: ["Finest checks", "Ordered, Bayer 16"], burkes: ["Wide scatter", "Burkes"], sierra: ["Light scatter", "Sierra Lite"],
       sierra3: ["Woven scatter", "Sierra"], jjn: ["Open scatter", "Jarvis–Judice–Ninke"], stucki: ["Crumbs", "Stucki"],
-      threshold: ["Cut paper", "Threshold, no pattern"], ascii: ["Typewriter", "Characters"], custom: ["Your tile", "Your own 4 × 4 tile"]
+      threshold: ["Cut paper", "Threshold, no pattern"], ascii: ["Typewriter", "Characters"], custom: ["Your tile", "A tile you paint"]
     },
     halftone: {
       dots: ["Dots", "Round halftone"], ellipse: ["Ovals", "Elliptical halftone"], lines: ["Lines", "Diagonal hatch"],

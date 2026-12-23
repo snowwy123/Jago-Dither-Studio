@@ -11521,7 +11521,7 @@ window.DitherClipAudio = {
     host = $("treatmentStudio");
   const root = document.createElement("section");
   root.id = "lookBuilder";
-  root.innerHTML = `<div class="look-title"><h2>Build your look</h2><button id="lookCompare" title="Switch between original and finished preview">Before / after</button></div><p class="hint">Choose a treatment. Add or bypass effects without losing their settings.</p><nav id="lookSteps" aria-label="Look settings"></nav><div id="lookStages" aria-label="Your effect switches"></div><p id="lookStageHint" class="hint" role="status"></p><label>Quick starting look<select id="lookRecipe"><option value="">Choose a starting point…</option><option value="quiet">Colour from the dark</option><option value="colourOnly">Saturated colour only</option><option value="glass">Curved phosphor screen</option><option value="wide">Fisheye colour print</option><option value="poster">Classic dot poster</option><option value="combined">Dither + line texture</option><option value="terminal">Terminal with scanlines</option></select></label><p class="hint">Starting looks replace effects; they keep artwork, timing and saved directions.</p>`;
+  root.innerHTML = `<div class="look-title"><h2>Build your look</h2><button id="lookCompare" title="Switch between original and finished preview">Before / after</button></div><p class="hint">Choose a treatment. Add or bypass effects without losing their settings.</p><nav id="lookSteps" aria-label="Look settings"></nav><div id="lookStages" aria-label="Your effect switches"></div><p id="lookStageHint" class="hint" role="status"></p><label>Quick starting look<select id="lookRecipe"><option value="">Choose a starting point…</option><option value="quiet">Colour from the dark</option><option value="colourOnly">Saturated colour only</option><option value="glass">Curved phosphor screen</option><option value="tape">Worn tape · soft colour fringe</option><option value="bent">Bent signal · rolling bands</option><option value="wide">Fisheye colour print</option><option value="poster">Classic dot poster</option><option value="combined">Dither + line texture</option><option value="terminal">Terminal with scanlines</option></select></label><p class="hint">Starting looks replace effects; they keep artwork, timing and saved directions.</p>`;
   panel.prepend(root);
   const pages = {};
   let current = "treat";
@@ -12569,6 +12569,32 @@ window.DitherClipAudio = {
         finishEnabled: true,
         scanEnabled: true,
         scanStrength: 0.16,
+      },
+    },
+    tape: {
+      family: "screen",
+      screenGlow: 0.15,
+      surface: true,
+      ringing: 0.18,
+      noise: 0.12,
+      optics: {
+        finishEnabled: true,
+        fringeEnabled: true,
+        fringe: 1.5,
+      },
+    },
+    bent: {
+      family: "screen",
+      screenGlow: 0.25,
+      optics: {
+        finishEnabled: true,
+        scanEnabled: true,
+        scanMode: "bands",
+        scanSpacing: 26,
+        scanStrength: 0.26,
+        scanRoll: true,
+        fringeEnabled: true,
+        fringe: 4,
       },
     },
     wide: {

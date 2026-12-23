@@ -1,25 +1,12 @@
 // SPDX-License-Identifier: MIT
 (() => {
   "use strict";
-  const host = document.createElement("section");
-  host.id = "seededDirections";
-  host.innerHTML =
-    '<h3>Explore directions</h3><p class="hint">Compare four treatments of the same artwork or the current clip frame. Applying keeps your layers, timing and output size.</p><label>Print family<select id="directionFamily"><option value="any">All treatment families</option><option value="classic">Classic dither & patterns</option><option value="riso">Layered ink prints</option><option value="screen">Luminous screens</option><option value="characters">Character art</option></select></label><details><summary>Repeat a comparison</summary><label>Treatment seed<input id="directionSeed" maxlength="64" value="jago-print-1"></label></details><div class="row"><label class="check"><input id="directionLockPalette" type="checkbox" checked> Keep colours</label><label class="check"><input id="directionLockTexture" type="checkbox"> Keep texture controls</label><label class="check"><input id="directionLockMotion" type="checkbox" checked> Keep motion</label></div><div class="row"><button id="directionSurprise" class="primary">Try another set</button><button id="directionGenerate">Compare this set</button><button id="directionVariations">Stay close to this look</button></div><p class="hint">Try another set explores fresh treatments. Compare this set repeats the current seed with the same settings and locks. Stay close to this look makes smaller changes. Locks take priority over the family choice.</p><label>Saved directions · this project<select id="directionSaved"><option value="">Choose a favourite…</option></select></label><div class="row"><button id="directionRestore">Apply saved</button><button id="directionRename">Rename…</button><button id="directionRemove">Remove</button></div>';
-  document.querySelector('[data-panel="play"] section').prepend(host);
-  const exploreLink = document.createElement("button");
-  exploreLink.textContent = "Explore directions…";
-  exploreLink.onclick = () => {
-    showTab("play");
-    window.JagoDitherExplore?.show("directions");
-    $("directionSurprise").focus();
-  };
-  document.querySelector('[data-panel="print"] section').prepend(exploreLink);
   function bank() {
     return Array.isArray(scene.printDirections) ? scene.printDirections : [];
   }
   function syncBank() {
     const selected = $("directionSaved").value;
-    $("directionSaved").replaceChildren(new Option("Choose a favourite…", ""));
+    $("directionSaved").replaceChildren(new Option("Choose…", ""));
     for (const item of bank())
       if (typeof item.name === "string" && typeof item.id === "string")
         $("directionSaved").append(new Option(item.name, item.id));
@@ -55,7 +42,7 @@
     const dlg = document.createElement("dialog");
     dlg.className = "print-directions motion-directions";
     dlg.innerHTML =
-      '<button class="close" aria-label="Close">×</button><h2>Choose a direction</h2><p>Same artwork, four possibilities. Nothing replaces your current print until you choose Apply. Previews begin at the current frame. Preview loop animates a short sampled comparison without changing your project.</p><div class="print-directions-grid"></div><p class="hint">Keep a favourite to return to it in this project. Use Play after applying to assess the whole loop.</p>';
+      '<button class="close close-dialog" aria-label="Close">×</button><h2>Choose a direction</h2><p>Your picture, four ways. Nothing changes until you choose Apply.</p><div class="print-directions-grid"></div><p class="hint">Keep a favourite to find it again in this project.</p>';
     document.body.append(dlg);
     const timers = [];
     let closed = false;
@@ -136,11 +123,11 @@
         name = document.createElement("input");
       name.value =
         (candidate.studio.family !== "print"
-          ? candidate.studio.family
+          ? { screen: "Screen", characters: "Type" }[candidate.studio.family]
           : candidate.riso.enabled
-            ? "Layered " + candidate.riso.screen
-            : candidate.method) +
-        " · " +
+            ? "Layered inks"
+            : JagoDitherLook.styleName(candidate.method)) +
+        " " +
         (n + 1);
       name.maxLength = 60;
       name.setAttribute("aria-label", "Favourite name");
@@ -148,6 +135,7 @@
       actions.className = "row";
       const apply = document.createElement("button");
       apply.textContent = "Apply";
+      apply.className = "primary";
       apply.onclick = () => {
         if (scene !== owner) return close();
         opts = candidate;
@@ -163,7 +151,7 @@
         if (scene !== owner) return close();
         if (bank().length >= 8)
           return toast(
-            "This project has eight saved directions. Remove one to keep another.",
+            "This project holds eight favourites. Remove one to keep another.",
           );
         scene.printDirections = [
           ...bank(),
@@ -241,6 +229,16 @@
     }
     if (!closed && scene !== owner) close();
   }
+  // One fresh direction, straight onto the page.
+  function surprise() {
+    if (busy || !scene.layers.length) return;
+    const seed = String(crypto.getRandomValues(new Uint32Array(1))[0]);
+    opts = Dither.settings(DitherMotion.direction(opts, seed, $("directionFamily").value, locks()));
+    scene.exploreSeed = $("directionSeed").value = seed;
+    remember();
+    sync();
+    requestPrint();
+  }
   $("directionSurprise").onclick = () =>
     safe(() => {
       $("directionSeed").value = String(
@@ -254,7 +252,7 @@
     safe(() => {
       if (busy) return;
       const item = bank().find((i) => i.id === $("directionSaved").value);
-      if (!item) return toast("Choose a saved direction first.");
+      if (!item) return toast("Choose a favourite first.");
       const candidate = Dither.settings(item.settings);
       opts = {
         ...candidate,
@@ -267,7 +265,7 @@
       sync();
       requestPrint();
       toast(
-        "Saved print direction applied. Undo returns to your previous print.",
+        "Favourite applied. Undo brings the last look back.",
       );
     });
   $("directionRemove").onclick = () => {
@@ -300,6 +298,6 @@
     dlg.showModal();
     name.focus();
   };
-  window.JagoDitherDirections = { compare, bank, syncBank };
+  window.JagoDitherDirections = { compare, surprise, bank, syncBank };
   syncBank();
 })();

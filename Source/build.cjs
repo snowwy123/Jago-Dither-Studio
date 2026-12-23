@@ -57,6 +57,16 @@ function moving(o) {
     o.studio?.optics?.scanRoll
   );
 }
+// The interface fonts travel inside the page so it looks the same offline.
+const look = read("Look/look.css").replace(
+  /url\((fonts\/[^)]+)\)/g,
+  (_, file) =>
+    "url(data:font/" +
+    path.extname(file).slice(1) +
+    ";base64," +
+    fs.readFileSync(path.join(dir, "Look", file)).toString("base64") +
+    ")",
+);
 let html = read("shell.html");
 for (const [marker, content] of [
   [
@@ -65,14 +75,11 @@ for (const [marker, content] of [
       fs
         .readFileSync(path.join(dir, "Fonts/IBMPlexMono-Regular.ttf"))
         .toString("base64") +
+      // Text exports read this first face, so it stays first.
       ")}\n" +
-      read("style.css") +
+      look +
       "\n" +
-      read("look-builder.css") +
-      "\n" +
-      read("layer-looks.css") +
-      "\n" +
-      read("example-gallery.css"),
+      read("dither.css"),
   ],
   ["MEDIA", read("Vendor/mediabunny.min.js")],
   ["MOTION_MODEL", read("motion-model.cjs")],
@@ -114,6 +121,8 @@ for (const [marker, content] of [
           read("engine.js"),
       ) +
       ";\n" +
+      read("Look/look.js") +
+      "\n" +
       read("layer-look-model.js") +
       "\n" +
       read("app.js") +
@@ -144,17 +153,23 @@ for (const [marker, content] of [
       "\n" +
       read("studio-ui.js") +
       "\n" +
+      read("looks.js") +
+      "\n" +
       read("look-builder.js") +
       "\n" +
       read("layer-looks.js") +
       "\n" +
       read("comparison-detail.js") +
+      "\n" +
+      read("controls.js") +
       "\nconst ditherExampleAssetsGzip=" +
       JSON.stringify(pack(assetBank)) +
       ";\nconst ditherExamples=" +
       JSON.stringify(gallery) +
       ";\n" +
-      read("example-gallery.js"),
+      read("example-gallery.js") +
+      "\n" +
+      read("shell.js"),
   ],
 ]) {
   const slot = "/* " + marker + " */";

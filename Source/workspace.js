@@ -258,105 +258,88 @@ function syncLayers() {
   const list = $('layerList');
   list.replaceChildren();
   for (const l of [...scene.layers].reverse()) {
-    const row = document.createElement('div');
-    row.className = 'layer-row' + (l.id === scene.active ? ' selected' : '');
-    const eye = document.createElement('button');
-    eye.textContent = l.visible ? '◉' : '○';
-    eye.title = l.visible ? 'Hide layer' : 'Show layer';
-    eye.setAttribute('aria-label', eye.title + ' ' + l.name);
-    eye.onclick = () => {
-      l.visible = !l.visible;
-      changedLayer();
-    };
-    const pick = document.createElement('button');
-    pick.className = 'layer-pick';
-    pick.setAttribute('aria-pressed', String(l.id === scene.active));
-    const thumb = makeCanvas(42, 34),
+    const row = document.createElement('button'),
+      current = l.id === scene.active;
+    row.className = 'chip layer-row' + (current ? ' selected' : '') + (l.visible ? '' : ' off');
+    row.dataset.id = l.id;
+    row.title = l.name + (l.visible ? '' : ', hidden');
+    row.setAttribute('aria-label', 'Layer ' + row.title);
+    row.setAttribute('aria-pressed', String(current && task === 'layers'));
+    const thumb = makeCanvas(88, 88),
       g = thumb.getContext('2d'),
       a = assets.get(l.asset || l.frames?.[0]?.asset);
     if (a) {
-      const r = Math.min(42 / a.width, 34 / a.height);
-      g.drawImage(
-        a.image,
-        (42 - a.width * r) / 2,
-        (34 - a.height * r) / 2,
-        a.width * r,
-        a.height * r
-      );
+      const r = Math.min(88 / a.width, 88 / a.height);
+      g.drawImage(a.image, (88 - a.width * r) / 2, (88 - a.height * r) / 2, a.width * r, a.height * r);
     } else if (l.kind === 'overlay') {
-      g.translate(21, 17);
-      g.scale(42 / l.w, 34 / l.h);
-      drawOverlay(g, { ...l, animation: 'none', dotSize: Math.max(l.dotSize, l.w / 12) }, 0);
+      const r = 88 / Math.max(l.w, l.h);
+      g.fillStyle = '#14252b';
+      g.fillRect(0, 0, 88, 88);
+      g.translate(44, 44);
+      g.scale(r, r);
+      drawOverlay(g, { ...l, animation: 'none', count: Math.min(l.count, 14), dotSize: Math.max(l.dotSize, 16 / r) }, 0);
     } else if (l.kind === 'gradient') {
-      g.translate(21, 17);
-      g.fillStyle = layerFill(g, l, { w: 42, h: 34 });
-      g.fillRect(-21, -17, 42, 34);
+      g.translate(44, 44);
+      g.fillStyle = layerFill(g, l, { w: 88, h: 88 });
+      g.fillRect(-44, -44, 88, 88);
     } else {
+      g.fillStyle = '#ffecc4';
+      g.fillRect(0, 0, 88, 88);
       g.fillStyle = l.colour;
-      g.font = 'bold 20px Georgia';
-      g.fillText('Aa', 4, 24);
+      g.font = '700 46px ' + fonts[l.font];
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText([...l.text.trim()].slice(0, 2).join('') || 'Aa', 44, 47);
     }
-    const label = document.createElement('span');
-    label.textContent = l.name;
-    const small = document.createElement('small');
-    small.textContent = l.frames
-      ? l.frames.length + ' frames · loop'
-      : l.kind === 'text'
-        ? 'Editable text'
-        : l.kind === 'gradient'
-          ? 'Gradient'
-          : l.kind === 'overlay'
-            ? 'Overlay · ' + (l.stage === 'after' ? 'after print' : 'before print')
-            : 'Image';
-    label.append(small);
-    pick.append(thumb, label);
-    pick.onclick = () => {
+    row.append(thumb);
+    row.onclick = () => {
+      if (current && task === 'layers') return showTab('print');
       scene.active = l.id;
-      syncLayers();
+      showTab('layers');
     };
-    row.append(eye, pick);
     list.append(row);
   }
   const l = selectedLayer();
   $('layerSettings').hidden = !l;
+  $('noLayer').hidden = !!l;
+  $('pageChip').setAttribute('aria-pressed', String(task === 'page'));
+  $('pageChip').firstElementChild.style.cssText = 'aspect-ratio:' + scene.width + '/' + scene.height + ';' + (scene.width > scene.height ? 'width:34px' : 'height:34px') + (scene.clear ? '' : ';background:' + scene.paper);
+  $('emptyStage').hidden = scene.layers.length > 0 || task === 'page' || task === 'export';
   syncOverlay(l);
   if (l) {
     for (const el of document.querySelectorAll('[data-layer]')) {
       const value = l[el.dataset.layer];
       if (el.type === 'checkbox') el.checked = !!value;
       else if (document.activeElement !== el) el.value = value ?? '';
-      const out = $(el.id + 'Value');
-      if (out)
-        out.textContent =
-          value +
-          (el.dataset.layer === 'rotation'
-            ? '°'
-            : ['opacity', 'scale'].includes(el.dataset.layer)
-              ? '%'
-              : '');
     }
     $('textSettings').hidden = l.kind !== 'text';
     $('fillSettings').hidden = !['text', 'gradient'].includes(l.kind);
     $('gradientSize').hidden = l.kind !== 'gradient';
-    $('layerDelete').disabled = false;
+    $('layerKind').textContent = l.frames
+      ? 'Loop, ' + l.frames.length + ' frames'
+      : { text: 'Text', gradient: 'Gradient', overlay: 'Overlay', image: 'Picture' }[l.kind];
+    $('layerEye').setAttribute('aria-pressed', String(l.visible));
+    $('layerMotionFields').hidden = ['none', 'spin'].includes(l.motion);
+    $('layerOffsetField').hidden = l.motion === 'none' && !l.frames && !overlayMoves(l);
+    $('secondFill').hidden = l.fillMode === 'solid';
+    $('gradientAngle').closest('label').hidden = l.fillMode !== 'linear';
     $('layerUp').disabled = scene.layers.indexOf(l) === scene.layers.length - 1;
     $('layerDown').disabled = scene.layers.indexOf(l) === 0;
     $('layerMotionHint').textContent = l.frames
-      ? 'The imported frames play once per project loop. Changing loop length changes their speed.'
+      ? 'The imported frames play once per loop, so a longer loop plays them slower.'
       : l.kind === 'overlay' && l.stage === 'after'
-        ? 'Moves this whole overlay above the print. Twinkle and drift settings above animate the individual marks.'
-        : 'This movement affects just this layer, before the print effect.';
+        ? 'This moves the whole overlay. Its own Movement setting animates each mark.'
+        : '';
   }
-  $('sceneWidth').value = scene.width;
-  $('sceneHeight').value = scene.height;
+  for (const [id, value] of [['sceneWidth', scene.width], ['sceneHeight', scene.height]])
+    if (document.activeElement !== $(id)) $(id).value = value;
   $('scenePaper').value = scene.paper;
   $('sceneClear').checked = scene.clear;
-  $('layerCount').textContent = scene.layers.length + ' / 12';
   $('layerBounds').hidden =
     !l ||
     !l.visible ||
     $('viewMode').value === 'split' ||
-    document.querySelector('[data-tab="layers"]').getAttribute('aria-selected') !== 'true';
+    task !== 'layers';
   updateBounds();
 }
 function updateBounds() {
@@ -433,6 +416,7 @@ function validateScene(s, prepared) {
   if(s.printDirections!==undefined){if(!Array.isArray(s.printDirections)||s.printDirections.length>8)throw Error('A project can keep eight print directions.');s.printDirections=s.printDirections.map(item=>{if(!item||typeof item.id!=='string'||item.id.length>80||typeof item.name!=='string'||item.name.length>60||typeof item.seed!=='string'||item.seed.length>64)throw Error('Invalid saved print direction.');return{id:item.id,name:item.name,seed:item.seed,settings:Dither.settings(item.settings)};});}
   if(s.exploreSeed!==undefined&&(typeof s.exploreSeed!=='string'||s.exploreSeed.length>64))throw Error('Invalid exploration seed.');
   if(s.clipAudio!==undefined)s.clipAudio=DitherClipAudio.validate(s.clipAudio);
+  if (s.keptInks !== undefined) s.keptInks = validInks(s.keptInks);
   const seen = new Set();
   for (const l of s.layers) {
     if (
@@ -576,7 +560,7 @@ async function readProject(file, recipe = false) {
   sync();
   requestPrint();
   if (!recipe) markSaved();
-  toast(recipe ? 'Recipe ready to try.' : 'Project on the table, layers and all.');
+  toast(recipe ? 'Recipe applied. Undo brings the last look back.' : 'Project opened.');
 }
 
 // Read our stored PNG archives and normal deflated ZIPs without extracting files to disk.
@@ -662,7 +646,6 @@ async function importSequence(file) {
   if (!file) return;
   if (scene.layers.length >= 12) throw Error('Remove a layer before adding this loop.');
   pause();
-  $('statusText').textContent = 'Unpacking a little movement…';
   const files = await unzip(new Uint8Array(await file.arrayBuffer()));
   if (!files.has('timing.json'))
     throw Error('Export PNG frames from Jago Wobble or Dither first. The ZIP needs timing.json.');
@@ -756,30 +739,21 @@ function exportInfo() {
   const bridge = kind === 'jago',
     rate = bridge ? +$('bridgeRate').value : opts.fps;
   const count = kind === 'png' || kind === 'text' ? 1 : Math.round(opts.seconds * rate);
-  $('exportView').disabled = ['jago', 'text'].includes(kind);
-  $('exportScale').disabled = ['jago', 'text'].includes(kind);
+  for (const id of ['exportView', 'exportScale']) {
+    $(id).disabled = ['jago', 'text'].includes(kind);
+    $(id).closest('label').hidden = $(id).disabled;
+  }
   $('bridgeField').hidden = !bridge;
   $('separateInksField').hidden = !bridge;
   $('separateInks').disabled = afterOverlays() || !!window.JagoDitherLayers?.active();
   $('overlayExportHint').hidden = !afterOverlays();
   $('exportInfo').textContent =
     kind === 'text'
-      ? 'A plain character grid. Choose Typewriter club first. After-print overlays are image effects and are not included in plain text.'
+      ? 'The letters only, as plain text. Works with Type, and with the Typewriter print style.'
       : bridge
-        ? count +
-          ' flattened frames · ' +
-          rate +
-          ' fps · ' +
-          opts.seconds +
-          ' seconds. Wobble allows 48 frames. Choose a lower rate if needed.'
-        : w * scale * (view === 'pair' ? 2 : 1) +
-          ' × ' +
-          h * scale +
-          ' px · ' +
-          count +
-          ' frame' +
-          (count === 1 ? '' : 's') +
-          (count > 1 ? ' · ' + opts.seconds + ' seconds' : '');
+        ? count + ' frames at ' + rate + ' fps, ' + Number(opts.seconds.toFixed(2)) + ' s. Wobble takes up to 48.'
+        : w * scale * (view === 'pair' ? 2 : 1) + ' × ' + h * scale + ' px' +
+          (count > 1 ? ', ' + count + ' frames, ' + Number(opts.seconds.toFixed(2)) + ' s' : '');
 }
 function comparisonCanvas(printed, before, view, t) {
   if (view === 'print') return printed;
@@ -829,9 +803,9 @@ async function exportPrint() {
   const count = ['gif', 'frames', 'jago'].includes(kind)
     ? Math.max(1, Math.round(saved.seconds * rate))
     : 1;
-  if (kind === 'text' && window.JagoDitherLayers?.active()) return toast('Layer looks are a combined image. Export PNG or video, or return layers to Follow whole look for text grids.');
+  if (kind === 'text' && window.JagoDitherLayers?.active()) return toast('Layers with their own look can only export as pictures or video. Set them back to The whole look for text.');
   if (kind === 'text' && saved.method !== 'ascii')
-    return toast('Choose Typewriter club in Print to export characters.');
+    return toast('Choose Type, or the Typewriter print style, to export letters.');
   if (bridge && (count > 48 || Math.abs(count / rate - saved.seconds) > 0.002))
     return toast(
       'Wobble needs 48 frames or fewer and exact frame timing. Choose a different transfer rate or loop length.'
@@ -840,9 +814,8 @@ async function exportPrint() {
     return toast(
       'For GIF, keep the longest edge at 1280 px or below. Lower print resolution or pixel enlargement.'
     );
-  busy = true;
+  setBusy(true);
   cancelled = false;
-  document.body.classList.add('busy');
   $('doExport').disabled = true;
   $('cancelExport').hidden = false;
   $('exportProgress').hidden = false;
@@ -997,11 +970,9 @@ async function exportPrint() {
           ? 'Open this .jago file in Wobble. Add new drawings on a layer above the print.'
           : 'Your print is ready.'
       );
-      $('exportDialog').close();
     } else toast('Export cancelled.');
   } finally {
-    busy = false;
-    document.body.classList.remove('busy');
+    setBusy(false);
     $('doExport').disabled = false;
     $('cancelExport').hidden = true;
     $('exportProgress').hidden = true;
@@ -1067,7 +1038,13 @@ for (const el of document.querySelectorAll('[data-layer]')) {
   };
 }
 $('addText').onclick = () => addText();
-$('addLayerImage').onclick = () => $('imageFile').click();
+$('layerEye').onclick = () => {
+  const l = selectedLayer();
+  if (!l) return;
+  l.visible = !l.visible;
+  changedLayer();
+};
+$('pageChip').onclick = () => showTab(task === 'page' ? 'print' : 'page');
 $('importLoop').onclick = () => $('sequenceFile').click();
 $('sequenceFile').onchange = (e) =>
   safe(async () => {
@@ -1135,7 +1112,7 @@ $('applyCanvas').onclick = () => {
     h > 2048 ||
     w * h > 2097152
   )
-    return toast('Use 16–2048 px per side, up to 2,097,152 pixels altogether.');
+    return toast('Use 16 to 2048 px per side, and no more than about 2 million pixels altogether.');
   const dx = (w - scene.width) / 2,
     dy = (h - scene.height) / 2;
   for (const l of scene.layers) {
@@ -1206,13 +1183,11 @@ $('newGrain').onclick = () => {
 // Keep imports atomic while decoding. Controls return immediately if a file fails.
 async function loadingFile(action) {
   if (busy) return;
-  busy = true;
-  document.body.classList.add('busy');
+  setBusy(true);
   try {
     return await action();
   } finally {
-    busy = false;
-    document.body.classList.remove('busy');
+    setBusy(false);
     requestPrint();
   }
 }

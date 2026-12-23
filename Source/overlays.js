@@ -33,7 +33,6 @@ function addOverlay() {
   scene.active = l.id;
   changedLayer();
   showTab('layers');
-  $('overlayKind').focus();
   toast('Overlay added. Press Play to see it twinkle.');
 }
 function overlayMoves(l) {
@@ -173,8 +172,8 @@ function syncOverlay(l) {
   $('overlayTiming').hidden = !moving;
   $('overlayStageHint').textContent =
     l.stage === 'before'
-      ? 'Printed with your pictures, using the selected inks and effects. Its position in the layer list matters.'
-      : 'Above the finished print, keeping its own colour. After-print overlays sit above all printed layers; reorder them to stack them with each other.';
+      ? 'Printed with your pictures, in your inks.'
+      : 'Sits above the finished print in its own clean colour.';
 }
 $('addOverlay').onclick = addOverlay;
 $('reshuffleOverlay').onclick = () => {

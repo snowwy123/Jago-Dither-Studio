@@ -36,10 +36,6 @@ let viewScale = 1,
   viewY = 0,
   panMode = false,
   panDrag = null;
-$('dimensions').onclick = () => {
-  showTab('layers');
-  $('canvasPreset').scrollIntoView({ block: 'center', behavior: 'smooth' });
-};
 function zoomPaper(factor, x, y) {
   const box = $('dropZone').getBoundingClientRect();
   x = (x ?? box.left + box.width / 2) - box.left;
@@ -116,7 +112,7 @@ $('createSheet').onclick = () => {
     ![width, height].every((n) => Number.isInteger(n) && n >= 16 && n <= 2048) ||
     width * height > 2097152
   )
-    return toast('Use 16–2048 px per side, up to 2,097,152 pixels altogether.');
+    return toast('Use 16 to 2048 px per side, and no more than about 2 million pixels altogether.');
   pause();
   closeInk();
   scene = {
@@ -173,7 +169,7 @@ $('paper').addEventListener('pointerdown', (e) => {
     panMode ||
     e.button !== 0 ||
     $('viewMode').value === 'split' ||
-    document.querySelector('[data-tab="layers"]').getAttribute('aria-selected') !== 'true'
+    task !== 'layers'
   )
     return;
   const p = pagePoint(e),
@@ -203,6 +199,14 @@ $('paper').addEventListener('pointerdown', (e) => {
   }
   e.preventDefault();
   $('paper').setPointerCapture(e.pointerId);
+});
+// From any task, double-click artwork to work on it.
+$('paper').addEventListener('dblclick', (e) => {
+  if (busy || panMode || $('viewMode').value === 'split' || e.target.closest('#splitLine')) return;
+  const l = hitLayer(pagePoint(e));
+  if (!l) return;
+  scene.active = l.id;
+  showTab('layers');
 });
 $('paper').addEventListener('pointermove', (e) => {
   const drag = layerDrag;

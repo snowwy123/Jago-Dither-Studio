@@ -17,7 +17,7 @@ const{chromium}=require('playwright'),fs=require('node:fs'),path=require('node:p
    const doc=JSON.stringify(projectObject());await readProject(new File([doc],'live.jagodither'));const restored=await callWorker({type:'render',source:pixelsOf(compose(.25)),opts,phase:.25});if(!a.data.every((v,i)=>v===restored.data[i]))throw Error('Loop changed after reopen');
    const c=makeCanvas(1,1);paintOutput(c,a,1,.25);return{project:doc,png:c.toDataURL()};
   });fs.writeFileSync(path.join(folder,name+'.jagodither'),result.project);fs.writeFileSync(path.join(folder,name+'.png'),Buffer.from(result.png.split(',')[1],'base64'));
-  const download=p.waitForEvent('download',{timeout:60000});await p.evaluate(()=>{opts.width=480;sync();$('exportFormat').value='webm';$('exportScale').value='1';$('exportView').value='print';$('exportDialog').showModal();return exportPrint();});await(await download).saveAs(path.join(folder,name+'.webm'));records.push({name,save_reopen_pixels:true,moving_frames:true,preview:'480px / 3 seconds / 12fps'});
+  const download=p.waitForEvent('download',{timeout:60000});await p.evaluate(()=>{opts.width=480;sync();$('exportFormat').value='webm';$('exportScale').value='1';$('exportView').value='print';showTab('export');return exportPrint();});await(await download).saveAs(path.join(folder,name+'.webm'));records.push({name,save_reopen_pixels:true,moving_frames:true,preview:'480px / 3 seconds / 12fps'});
  }
  fs.writeFileSync(path.join(folder,'Validation.json'),JSON.stringify({ok:true,examples:records},null,2));console.log(JSON.stringify({ok:true,records}));
 }finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1)});

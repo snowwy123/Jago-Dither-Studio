@@ -87,7 +87,7 @@
     $("exportScale").value = "1";
     $("exportView").value = "print";
     $("clipExportAudio").checked = true;
-    $("exportDialog").showModal();
+    showTab("export");
     await JagoDitherMotion.exportVideo();
     if (!captured.length) throw Error("Native audio/video export failed");
     const media = new Mediabunny.Input({

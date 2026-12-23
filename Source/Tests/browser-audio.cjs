@@ -103,7 +103,7 @@ const { chromium } = require("playwright"),
         $("exportScale").value = "1";
         $("exportView").value = "print";
         $("clipExportAudio").checked = true;
-        $("exportDialog").showModal();
+        showTab("export");
       }, kind);
       const download = p.waitForEvent("download", { timeout: 30000 });
       await p.evaluate(() => exportPrint());

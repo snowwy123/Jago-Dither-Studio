@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: MIT
 (function () {
   "use strict";
-  const controls = document.createElement("span");
-  controls.className = "comparison-tools";
-  controls.innerHTML =
-    '<button id="quickCompare" class="tiny" aria-pressed="false">Compare ↔</button><button id="detailCompare" class="tiny">Inspect detail…</button>';
-  $("viewMode").after(controls);
-  const labels = document.createElement("div");
-  labels.className = "comparison-labels";
-  labels.hidden = true;
-  labels.innerHTML = "<span>Original</span><span>Print</span>";
-  $("paper").append(labels);
+  const labels = document.querySelector(".comparison-labels");
   const oldCompare = syncCompare;
   syncCompare = function () {
     oldCompare();
     const split = $("viewMode").value === "split";
     labels.hidden = !split;
     $("quickCompare").setAttribute("aria-pressed", String(split));
+    JagoLook.syncSegments();
   };
   $("quickCompare").onclick = () => {
     $("viewMode").value = $("viewMode").value === "split" ? "result" : "split";
@@ -45,7 +37,7 @@
     const dlg = document.createElement("dialog");
     dlg.className = "detail-dialog";
     dlg.innerHTML =
-      '<header><h2>Inspect detail</h2><button data-close aria-label="Close detail view">×</button></header><p>Matching output pixels. Drag either image to move both; use arrow keys for precise steps.</p><div class="detail-controls"><label>Magnification <select data-zoom><option value="1">100% · one output pixel</option><option value="2" selected>200%</option><option value="4">400%</option><option value="8">800%</option></select></label><button data-centre>Centre</button><output data-position></output></div><div class="detail-pair"><figure><figcaption>Original · scaled to print dimensions</figcaption><canvas width="400" height="400" tabindex="0" aria-label="Original detail. Drag or use arrow keys to pan."></canvas></figure><figure><figcaption>Print · exact exported pixels</figcaption><canvas width="400" height="400" tabindex="0" aria-label="Print detail. Drag or use arrow keys to pan."></canvas></figure></div><p class="hint">This comparison is a paused snapshot. It does not alter artwork, masks or exports.</p>';
+      '<header><h2>Inspect detail</h2><button data-close class="close-dialog" aria-label="Close detail view">×</button></header><p>Drag either side to move both. Arrow keys move one pixel.</p><div class="detail-controls"><label>Magnification <select data-zoom><option value="1">100%</option><option value="2" selected>200%</option><option value="4">400%</option><option value="8">800%</option></select></label><button data-centre>Centre</button><output data-position></output></div><div class="detail-pair"><figure><figcaption>Original</figcaption><canvas width="400" height="400" tabindex="0" aria-label="Original detail. Drag or use arrow keys to pan."></canvas></figure><figure><figcaption>Print</figcaption><canvas width="400" height="400" tabindex="0" aria-label="Print detail. Drag or use arrow keys to pan."></canvas></figure></div>';
     let x = Math.round(point.x * (result.width - 1)),
       y = Math.round(point.y * (result.height - 1)),
       zoom = 2,
@@ -145,13 +137,6 @@
   $("detailCompare").onclick = () => safe(inspect);
   window.JagoDitherComparison = { inspect };
   syncCompare();
-  const fast = document.createElement("label");
-  fast.className = "fast-sliders";
-  fast.innerHTML =
-    '<input type="checkbox" id="fastSliders" checked>Fast sliders';
-  fast.title =
-    "Use a smaller preview while dragging; restore full render detail when released.";
-  document.querySelector(".layer-look-scope").append(fast);
   let drafting = false;
   try {
     $("fastSliders").checked =
@@ -160,6 +145,10 @@
   window.JagoDitherPreview = {
     width: (w) => (drafting && $("fastSliders").checked ? Math.min(480, w) : w),
     active: () => drafting,
+    begin() {
+      if ($("fastSliders").checked && !busy && !playing) drafting = true;
+    },
+    end: () => finish(),
   };
   $("fastSliders").onchange = () => {
     try {
@@ -173,7 +162,7 @@
     "pointerdown",
     (e) => {
       if (
-        e.target.matches("input[type=range]") &&
+        e.target.matches("#scrub") &&
         !e.target.closest("dialog") &&
         $("fastSliders").checked &&
         !busy &&

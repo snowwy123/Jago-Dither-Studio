@@ -18,6 +18,13 @@ const inks = {
   parcel: ['#392d26', '#8b5f3e', '#c29863', '#ead7ae'],
   fern: ['#163d31', '#63844c', '#b9bf72', '#f2e9b5']
 };
+const inkNames = {
+  blue: 'Blue pencil', mono: 'Black coffee', pink: 'Rose receipt', moss: 'Mossy pocket', sunset: 'Late bus home',
+  candy: 'Sweet shop', grey: 'Graphite tin', risograph: 'Sunday poster', petrol: 'Seaside postcard',
+  lavender: 'Lilac notebook', arcade: 'After the arcade', parcel: 'Brown paper parcel', fern: 'Fern press'
+};
+// The open part of the inspector: print, ink, fx, move, play, layers, page or export.
+let task = 'print';
 const methodHints = {
   bayer2: 'Bold little checks, with a tidy repeating rhythm.',
   bayer4: 'An ordered pattern for a classic printed look.',
@@ -143,8 +150,25 @@ function pause() {
   playing = false;
   cancelAnimationFrame(playbackFrame);
   playbackFrame = 0;
-  $('playBtn').textContent = '▶';
-  $('playBtn').setAttribute('aria-label', 'Play loop');
+  paintPlay();
+}
+function paintPlay() {
+  $('playBtn').innerHTML = JagoLook.icon(playing ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M7 5v14l12-7z" fill="currentColor"/>');
+  $('playBtn').setAttribute('aria-label', playing ? 'Pause loop' : 'Play loop');
+}
+// Anything in the project that changes from frame to frame.
+function projectMoves() {
+  const { optics: o, ...s } = opts.studio;
+  return (
+    opts.motion !== 'none' ||
+    opts.temporal !== 'none' ||
+    opts.animateEffects ||
+    opts.riso.enabled && opts.riso.registrationMotion > 0 ||
+    (o.finishEnabled && o.scanEnabled && o.scanRoll && o.scanStrength > 0) ||
+    (o.warpEnabled && s.warpAnimate && s.warp !== 'off') ||
+    sceneMoves() ||
+    !!window.JagoDitherLayers?.moving()
+  );
 }
 function togglePlay() {
   if (busy) return;
@@ -152,16 +176,15 @@ function togglePlay() {
     pause();
     return;
   }
-  if (opts.motion === 'none' && !(opts.studio.optics.finishEnabled&&opts.studio.optics.scanEnabled&&opts.studio.optics.scanRoll&&opts.studio.optics.scanStrength) && !(opts.studio.optics.warpEnabled && opts.studio.warpAnimate && opts.studio.warp!=='off') && !sceneMoves() && !window.JagoDitherLayers?.moving() && opts.temporal === 'none' && !opts.animateEffects) {
-    toast('Choose a movement first, then press Play.');
+  if (!projectMoves()) {
+    toast('Nothing moves yet. Choose a movement first.');
     showTab('move');
     return;
   }
   playing = true;
   playStart = performance.now() - phase * opts.seconds * 1000;
   playbackFrame = requestAnimationFrame(tick);
-  $('playBtn').textContent = 'Ⅱ';
-  $('playBtn').setAttribute('aria-label', 'Pause loop');
+  paintPlay();
 }
 function frameCount() {
   return Math.round(opts.seconds * opts.fps);
@@ -172,94 +195,127 @@ function syncTimeline() {
   $('scrub').max = count - 1;
   $('scrub').value = frame;
   $('frameLabel').textContent = String(frame + 1).padStart(2, '0') + ' / ' + count;
-  $('loopInfo').textContent = opts.seconds + ' seconds · ' + opts.fps + ' fps';
+  $('loopInfo').textContent = Number(opts.seconds.toFixed(2)) + ' s, ' + opts.fps + ' fps';
 }
 function showTab(name) {
-  document
-    .querySelectorAll('[data-tab]')
-    .forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-  document.querySelectorAll('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
+  if (name !== 'ink') closeInk();
+  if (name !== task) $('panel').scrollTop = 0;
+  task = name;
+  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-current', String(b.dataset.tab === name));
+  for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
 }
 function sync() {
-  for (const input of document.querySelectorAll('[data-setting]')) {
-    const key = input.dataset.setting;
-    if (input.type === 'checkbox') input.checked = opts[key];
-    else input.value = opts[key];
-    const out = $(key + 'Value');
-    if (out)
-      out.textContent =
-        opts[key] +
-        ({
-          cell: ' px',
-          strength: '%',
-          brightness: '',
-          contrast: '',
-          gamma: '',
-          saturation: '%',
-          amount: '',
-          waves: '',
-          seconds: ' sec'
-        }[key] || '');
-  }
-  $('charsField').hidden = opts.method !== 'ascii';
-  $('asciiStretchField').hidden = opts.method !== 'ascii';
-  $('strength').disabled = ['threshold', 'ascii'].includes(opts.method);
-  for (const id of ['patternScale', 'patternAngle'])
-    $(id).disabled = ![
-      'bayer2',
-      'bayer4',
-      'bayer8',
-      'dots',
-      'lines',
-      'crosshatch',
-      'rings'
-    ].includes(opts.method);
-  $('posterizeValue').textContent = opts.posterize < 2 ? 'Off' : Math.round(opts.posterize);
   $('methodHint').textContent = methodHints[opts.method];
   $('motionHint').textContent = motionHints[opts.motion];
-  $('waveField').hidden = opts.motion !== 'ripple';
-  $('amount').disabled = opts.motion === 'none';
-  $('motionQuick').value = opts.motion;
   $('projectName').value = sourceName;
-  $('palettePreset').value =
-    Object.keys(inks).find((key) => JSON.stringify(inks[key]) === JSON.stringify(opts.palette)) ||
-    'custom';
+  renderWays();
   renderPalette();
   syncTimeline();
   syncHistory();
   syncLayers();
   syncEffects();
 }
+const luminance = (hex) => [1, 3, 5].reduce((n, i, k) => n + parseInt(hex.slice(i, i + 2), 16) * [0.2126, 0.7152, 0.0722][k], 0);
 function renderPalette() {
-  const list = $('paletteList');
-  list.replaceChildren();
-  opts.palette.forEach((hex, i) => {
-    const row = document.createElement('div');
-    row.className = 'ink-row';
-    const pick = document.createElement('button');
-    pick.className = 'ink-swatch';
-    pick.title = 'Edit ink ' + (i + 1);
-    const swatch = document.createElement('i');
-    swatch.style.background = hex;
-    const label = document.createElement('span');
-    label.textContent = hex + ' · ' + (i === opts.palette.length - 1 ? 'paper' : 'ink ' + (i + 1));
-    pick.append(swatch, label);
-    pick.onclick = () => openInk(i);
-    const remove = document.createElement('button');
-    remove.textContent = '×';
-    remove.setAttribute('aria-label', 'Remove ink ' + (i + 1));
-    remove.disabled = opts.palette.length <= 2;
-    remove.onclick = () => {
-      closeInk();
-      opts.palette.splice(i, 1);
-      remember();
-      sync();
-      requestPrint();
-    };
-    row.append(pick, remove);
-    list.append(row);
+  const last = opts.palette.length - 1;
+  const swatches = opts.palette.map((hex, i) => {
+    const b = document.createElement('button');
+    b.className = 'ink-swatch';
+    b.style.cssText = 'background:' + hex + ';color:' + (luminance(hex) > 130 ? '#14252b' : '#fff');
+    b.title = (i === last ? 'Paper ' : 'Ink ' + (i + 1) + ' ') + hex;
+    b.setAttribute('aria-label', 'Edit ' + b.title);
+    b.setAttribute('aria-pressed', String(inkIndex === i));
+    if (i === last) b.textContent = 'Paper';
+    b.onclick = () => openInk(i);
+    return b;
   });
-  $('addInk').disabled = opts.palette.length >= 8;
+  if (last < 7) {
+    const add = document.createElement('button');
+    add.id = 'addInk';
+    add.className = 'ink-swatch add';
+    add.title = 'Add an ink';
+    add.setAttribute('aria-label', 'Add an ink');
+    add.innerHTML = JagoLook.icon('<path d="M5 12h14M12 5v14"/>');
+    add.onclick = addInk;
+    swatches.push(add);
+  }
+  $('paletteList').replaceChildren(...swatches);
+  if (document.activeElement !== $('inkCodes')) $('inkCodes').value = opts.palette.join(' ');
+  for (const way of document.querySelectorAll('#ways .way'))
+    way.setAttribute('aria-pressed', String(way.dataset.inks === opts.palette.join(' ')));
+}
+function usePalette(colours) {
+  closeInk();
+  opts = Dither.settings({ ...opts, palette: [...colours], mapMode: 'off' });
+  remember();
+  sync();
+  requestPrint();
+}
+function addInk() {
+  closeInk();
+  const at = opts.palette.length - 1;
+  opts.palette.splice(at, 0, '#b88579');
+  remember();
+  sync();
+  requestPrint();
+  openInk(at);
+}
+/* Inks worth keeping travel with the project and stay on this computer. */
+const INK_SHELF = 'jago-dither-inks';
+const validInks = (list) =>
+  (Array.isArray(list) ? list : [])
+    .filter((p) => Array.isArray(p) && p.length > 1 && p.length < 9 && p.every((c) => /^#[\da-f]{6}$/i.test(c)))
+    .slice(0, 24);
+function shelfInks() {
+  let kept = [];
+  try {
+    kept = validInks(JSON.parse(localStorage.getItem(INK_SHELF) || '[]'));
+  } catch {}
+  return kept;
+}
+function storeInks(list) {
+  try {
+    localStorage.setItem(INK_SHELF, JSON.stringify(validInks(list)));
+  } catch {}
+}
+let waysKey = '';
+function renderWays() {
+  const seen = new Set(Object.values(inks).map((p) => p.join(' '))),
+    kept = [...(scene.keptInks || []), ...shelfInks()].filter((p) => !seen.has(p.join(' ')) && seen.add(p.join(' '))),
+    key = JSON.stringify(kept);
+  if (key === waysKey) return;
+  waysKey = key;
+  const way = (colours, name) => {
+    const b = document.createElement('button');
+    b.className = 'way';
+    b.title = name;
+    b.setAttribute('aria-label', name + ' inks');
+    b.dataset.inks = colours.join(' ');
+    for (const colour of [...colours].reverse()) b.append(Object.assign(document.createElement('span'), { style: 'background:' + colour }));
+    b.onclick = () => usePalette(colours);
+    return b;
+  };
+  $('ways').replaceChildren(
+    ...kept.map((colours, i) => {
+      const box = document.createElement('div'),
+        drop = document.createElement('button');
+      box.className = 'own-way';
+      drop.className = 'sq';
+      drop.textContent = '×';
+      drop.title = 'Forget these inks';
+      drop.setAttribute('aria-label', 'Forget your inks ' + (i + 1));
+      drop.onclick = () => {
+        const id = colours.join(' ');
+        storeInks(shelfInks().filter((p) => p.join(' ') !== id));
+        if (scene.keptInks) scene.keptInks = scene.keptInks.filter((p) => p.join(' ') !== id);
+        remember();
+        sync();
+      };
+      box.append(way(colours, 'Your inks ' + (i + 1)), drop);
+      return box;
+    }),
+    ...Object.entries(inks).map(([id, colours]) => way(colours, inkNames[id]))
+  );
 }
 function renderSceneKey(){return JSON.stringify({...scene,clipAudio:undefined});}
 function requestPrint() {
@@ -291,13 +347,9 @@ async function pump() {
       source = composedPixels;
       drawOriginal(request.phase);
       fitPaper();
-      $('dimensions').textContent = scene.width + ' × ' + scene.height;
-      $('dimensions').title =
-        'Resize page · print output ' + out.outputWidth + ' × ' + out.outputHeight;
-      $('renderTime').textContent = (request.opts.width!==opts.width?'Draft · ':'')+Math.round(performance.now() - started) + ' ms';
-      $('statusText').textContent = opts.riso.enabled?'Layered inks / '+opts.riso.screen+' screen':playing
-        ? 'Looping on the print table'
-        : (opts.studio.family==='print'?methodHints[opts.method].split('.')[0]:opts.studio.family==='screen'?'Luminous '+opts.studio.screenMask+' screen cells':'Editable character grid') + '.';
+      $('dimensions').textContent = scene.width + ' × ' + scene.height + ' px page. Prints at ' + out.outputWidth + ' × ' + out.outputHeight + ' px.';
+      $('renderTime').textContent = (request.opts.width!==opts.width?'Draft, ':'')+Math.round(performance.now() - started) + ' ms';
+      $('statusText').textContent = 'Drawn in';
     }
   } catch (e) {
     toast(e.message);
@@ -350,12 +402,12 @@ function fitPaper() {
   if (!result.width) return;
   const box = $('dropZone');
   if (fitView) {
-    viewScale = Math.max(
-      0.05,
-      Math.min((box.clientWidth - 80) / result.width, (box.clientHeight - 76) / result.height, 2)
-    );
+    // Leave room for the controls that float along the bottom edge.
+    const w = box.clientWidth - 48,
+      h = box.clientHeight - 100;
+    viewScale = Math.max(0.05, Math.min(w / result.width, h / result.height, 2));
     viewX = (box.clientWidth - result.width * viewScale) / 2;
-    viewY = (box.clientHeight - result.height * viewScale) / 2;
+    viewY = 24 + (h - result.height * viewScale) / 2;
   }
   const paper = $('paper');
   paper.style.width = result.width * viewScale + 'px';
@@ -371,7 +423,6 @@ function syncCompare() {
   original.style.clipPath = mode === 'split' ? `inset(0 ${100 - p}% 0 0)` : 'none';
   $('splitLine').style.display = mode === 'split' ? 'block' : 'none';
   $('splitLine').style.left = p + '%';
-  $('compareRow').hidden = mode !== 'split';
   $('splitLine').setAttribute('aria-valuenow', p);
 }
 async function decodeImage(url) {
@@ -385,13 +436,15 @@ async function decodeImage(url) {
 async function importImage(file) {
   if (!file || busy) return;
   if (/\.zip$/i.test(file.name)) return importSequence(file);
+  if (/\.jagodither$/i.test(file.name)) return readProject(file);
+  if (/\.ditherrecipe$/i.test(file.name)) return readProject(file, true);
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
-    throw Error('Choose a still PNG, JPEG or WebP image.');
+    throw Error('Choose a PNG, JPEG or WebP picture, a short video or a Dither project.');
   if (file.size > 20 * 1024 * 1024) throw Error('Use an image below 20 MB.');
   const url = URL.createObjectURL(file);
   try {
     await addImage(await decodeImage(url), file.name.replace(/\.[^.]+$/, ''));
-    toast('Image added as a layer. Drag it in Layers, or adjust its size.');
+    toast('Added as a layer. Drag it on the page to place it.');
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -417,42 +470,6 @@ async function safe(action) {
   }
 }
 document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
-document.querySelectorAll('[data-setting]').forEach((input) => {
-  const update = () => {
-    const key = input.dataset.setting,
-      value =
-        input.type === 'checkbox'
-          ? input.checked
-          : ['method', 'motion', 'chars', 'mapMode', 'duet', 'temporal'].includes(key)
-            ? input.value
-            : Number(input.value);
-    try {
-      opts = Dither.settings({ ...opts, [key]: value });
-      if (key === 'motion' && value === 'none') pause();
-      sync();
-      requestPrint();
-    } catch (e) {
-      toast(e.message);
-      sync();
-    }
-  };
-  if (input.dataset.setting === 'chars') {
-    input.oninput = () => {
-      const value = input.value;
-      if ([...value].length < 2 || [...value].length > 16 || /[\r\n\t]/.test(value)) return;
-      opts = Dither.settings({ ...opts, chars: value });
-      requestPrint();
-    };
-    input.onchange = () => { update(); remember(); };
-  } else if (input.type === 'range') {
-    input.oninput = update;
-    input.onchange = remember;
-  } else
-    input.onchange = () => {
-      update();
-      remember();
-    };
-});
 $('projectName').onchange = () => {
   sourceName = $('projectName').value.trim() || 'Untitled print';
   remember();
@@ -476,10 +493,6 @@ $('helpBtn').onclick = () => $('helpDialog').showModal();
 document.querySelectorAll('[data-close]').forEach(
   (b) =>
     (b.onclick = () => {
-      if (b.closest('dialog').id === 'exportDialog' && busy) {
-        cancelled = true;
-        return;
-      }
       b.closest('dialog').close();
     })
 );
@@ -495,30 +508,33 @@ $('viewMode').onchange = () => {
 };
 $('compare').oninput = syncCompare;
 $('playBtn').onclick = togglePlay;
-$('motionQuick').onchange = (e) => {
-  opts.motion = e.target.value;
-  if (opts.motion === 'none') pause();
-  remember();
-  sync();
-  requestPrint();
-};
 $('scrub').oninput = (e) => {
   pause();
   phase = +e.target.value / frameCount();
   syncTimeline();
   requestPrint();
 };
-$('palettePreset').onchange = (e) => {
-  if (!inks[e.target.value]) return;
-  closeInk();
-  opts.palette = [...inks[e.target.value]];
+$('inkCodes').onchange = () =>
+  safe(() => {
+    const colours = JagoDitherPalette.parse($('inkCodes').value.replace(/(^|[\s,])(?=[\da-f]{6}\b)/gi, '$1#'));
+    document.activeElement?.blur();
+    usePalette(colours);
+  });
+$('keepInks').onclick = () => {
+  const colours = [...opts.palette],
+    id = colours.join(' ');
+  if ([...Object.values(inks), ...shelfInks()].some((p) => p.join(' ') === id)) return toast('These inks are already on the shelf.');
+  storeInks([colours, ...shelfInks()]);
+  scene.keptInks = validInks([colours, ...(scene.keptInks || []).filter((p) => p.join(' ') !== id)]);
   remember();
   sync();
-  requestPrint();
+  toast('Kept on your ink shelf.');
 };
-$('addInk').onclick = () => {
+$('removeInk').onclick = () => {
+  const i = inkIndex;
+  if (i === null || opts.palette.length <= 2) return;
   closeInk();
-  opts.palette.splice(opts.palette.length - 1, 0, '#b88579');
+  opts.palette.splice(i, 1);
   remember();
   sync();
   requestPrint();
@@ -541,7 +557,7 @@ $('extractPalette').onclick = () => {
     if (chosen.length === 5) break;
   }
   if (chosen.length < 2) {
-    toast('This image has too few different colours to make a palette.');
+    toast('This picture has too few different colours to make inks from.');
     return;
   }
   chosen.sort((a, b) => a.reduce((n, v) => n + v, 0) - b.reduce((n, v) => n + v, 0));
@@ -551,7 +567,7 @@ $('extractPalette').onclick = () => {
   remember();
   sync();
   requestPrint();
-  toast('A few inks from your image.');
+  toast('Inks found in your picture.');
 };
 $('resetPrint').onclick = () => {
   for (const k of [
@@ -625,33 +641,6 @@ $('recipeFile').onchange = (e) =>
     await readProject(e.target.files[0], true);
     e.target.value = '';
   });
-document
-  .querySelectorAll('[data-demo]')
-  .forEach((b) => (b.onclick = () => safe(() => loadStudy(b.dataset.demo))));
-const recipes = {
-  news: { method: 'floyd', cell: 2, contrast: 25, palette: inks.mono, motion: 'none' },
-  green: { method: 'bayer4', cell: 4, palette: inks.moss, motion: 'crawl', amount: 8 },
-  sea: { method: 'bayer8', cell: 3, palette: inks.sunset, motion: 'ripple', amount: 10 },
-  type: { method: 'ascii', cell: 8, palette: inks.blue, motion: 'breathe', amount: 10 }
-};
-document.querySelectorAll('[data-recipe]').forEach(
-  (b) =>
-    (b.onclick = () => {
-      pause();
-      closeInk();
-      opts = Dither.settings({ ...Dither.defaults, ...recipes[b.dataset.recipe] });
-      phase = 0;
-      remember();
-      sync();
-      requestPrint();
-      toast('Recipe on the table.');
-    })
-);
-$('makeText').onclick = () =>
-  safe(() => {
-    if (scene.layers.length >= 12) return toast('There is room for 12 layers.');
-    addText($('words').value);
-  });
 $('theme').onchange = (e) => {
   document.documentElement.dataset.theme = e.target.value;
   try {
@@ -660,7 +649,7 @@ $('theme').onchange = (e) => {
 };
 try {
   const theme = localStorage.getItem('jago-dither-theme-v2');
-  if (['sketchbook', 'charcoal', 'paper', 'plum', 'candy'].includes(theme)) {
+  if ([...$('theme').options].some((o) => o.value === theme)) {
     $('theme').value = theme;
     document.documentElement.dataset.theme = theme;
   }
@@ -673,7 +662,10 @@ for (const event of ['dragenter', 'dragover', 'dragleave', 'drop'])
     if (event === 'dragleave') dragDepth = Math.max(0, dragDepth - 1);
     if (event === 'drop') {
       dragDepth = 0;
-      safe(() => importImage(e.dataTransfer.files[0]));
+      const files = [...e.dataTransfer.files];
+      safe(async () => {
+        for (const file of files) await importImage(file);
+      });
     }
     $('dropZone').classList.toggle('dragover', dragDepth > 0);
   });
@@ -780,6 +772,9 @@ function paintWheel() {
 function openInk(i) {
   closeInk();
   inkIndex = i;
+  $('colourTitle').textContent = i === opts.palette.length - 1 ? 'Paper' : 'Ink ' + (i + 1);
+  $('removeInk').disabled = opts.palette.length <= 2;
+  renderPalette();
   hsv = hexHSV(opts.palette[i]);
   paintWheel();
   $('colourPanel').show();
@@ -789,13 +784,13 @@ function closeInk() {
   $('colourPanel').close();
   inkIndex = null;
   wheelDrag = null;
+  for (const b of $('paletteList').children) b.setAttribute('aria-pressed', 'false');
 }
 function applyInk() {
   if (inkIndex === null) return;
   opts.palette[inkIndex] = hsvHex();
   paintWheel();
   renderPalette();
-  $('palettePreset').value = 'custom';
   requestPrint();
 }
 $('colourPanel').addEventListener('close', () => {
@@ -860,11 +855,17 @@ for (const id of ['red', 'green', 'blue'])
     applyInk();
     remember();
   };
+function setBusy(on) {
+  busy = on;
+  document.body.classList.toggle('busy', on);
+  // Nothing but Cancel can change while frames are being drawn.
+  for (const e of [$('bar'), $('rail'), $('stage'), ...document.querySelectorAll('#panel > section, #exportPanel > :not(.ship)')])
+    if (e.id !== 'exportPanel') e.inert = on;
+}
 $('exportBtn').onclick = () => {
   pause();
-  closeInk();
   exportInfo();
-  $('exportDialog').showModal();
+  showTab('export');
 };
 $('exportFormat').onchange = exportInfo;
 $('exportScale').onchange = exportInfo;
@@ -875,9 +876,3 @@ function canvasBlob(c) {
 }
 $('doExport').onclick = () => safe(exportPrint);
 $('cancelExport').onclick = () => (cancelled = true);
-$('exportDialog').addEventListener('cancel', (e) => {
-  if (busy) {
-    e.preventDefault();
-    cancelled = true;
-  }
-});

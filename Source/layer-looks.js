@@ -50,7 +50,7 @@
         pixels += p.width * p.height;
         if (pixels > 24000000)
           throw Error(
-            "Many independent layer passes are active. Lower Render resolution to 720 or 480.",
+            "Many independent layer passes are active. Lower the print resolution to 720 or 480.",
           );
         return p;
       };
@@ -145,49 +145,19 @@
     }
     return baseCall(data);
   };
-  const box = document.createElement("section");
-  box.className = "layer-look-tools";
-  box.innerHTML =
-    '<h3>Look for this layer</h3><label>Effect scope<select id="layerLookMode"><option value="inherit">Follow whole look</option><option value="original">Keep original colours · no treatment</option><option value="custom">Use own look…</option></select></label><button id="editLayerLook">Edit layer look…</button><p id="layerLookNote" class="hint"></p>';
-  $("layerSettings").prepend(box);
-  const scope = document.createElement("p");
-  scope.className = "layer-look-scope";
-  scope.innerHTML =
-    '<strong>Whole look · defaults for following layers</strong><button id="layerLooksJump" class="tiny">Looks per layer →</button>';
-  $("lookDock").after(scope);
-  $("layerLooksJump").onclick = () => {
-    showTab("layers");
-    box.scrollIntoView({ block: "nearest" });
-  };
   function syncTools() {
     const l = selectedLayer(),
       ok = eligible(l);
-    box.hidden = !l;
     $("layerLookMode").disabled = !ok || busy;
     $("editLayerLook").disabled = !ok || busy;
     if (document.activeElement !== $("layerLookMode"))
       $("layerLookMode").value = l?.look?.mode || "inherit";
-    $("layerLookNote").textContent = !ok
-      ? "This overlay is already placed after the print treatment."
-      : l?.look?.mode === "custom"
-        ? "Independent settings. Transform, opacity and blend still belong to this layer."
-        : l?.look?.mode === "original"
-          ? "This layer keeps its source colours in its place in the stack."
-          : "Uses the main Look controls. Adjacent following layers are treated together.";
-    document.querySelectorAll("#layerList .layer-row").forEach((row, i) => {
-      const layer = [...scene.layers].reverse()[i],
-        small = row.querySelector("small");
-      if (small) {
-        small.textContent = small.textContent.replace(
-          / · (Own look|Original colours)/g,
-          "",
-        );
-        if (layer?.look && layer.look.mode !== "inherit")
-          small.textContent +=
-            " · " +
-            (layer.look.mode === "custom" ? "Own look" : "Original colours");
-      }
-    });
+    $("editLayerLook").hidden = l?.look?.mode !== "custom";
+    $("layerLookNote").textContent = !l || ok ? "" : "This overlay already sits above the print.";
+    for (const row of document.querySelectorAll("#layerList .layer-row")) {
+      const mode = scene.layers.find((x) => x.id === row.dataset.id)?.look?.mode;
+      row.classList.toggle("own", !!mode && mode !== "inherit");
+    }
   }
   const oldSyncLayers = syncLayers;
   syncLayers = function () {
@@ -225,19 +195,19 @@
     const dlg = document.createElement("dialog");
     dlg.className = "layer-look-dialog";
     dlg.innerHTML =
-      '<header><div><h2>Own look</h2><p class="layer-look-name"></p></div><button data-close aria-label="Close layer look">×</button></header><div class="layer-look-body"><div class="layer-look-preview"><canvas aria-label="Selected layer preview"></canvas><p class="hint">Selected layer only · transparent areas shown on a checkerboard</p><p data-error role="status"></p></div><div class="layer-look-fields"><nav aria-label="Layer look sections"></nav></div></div><footer><button data-copy>Start from whole look</button><button data-cancel>Cancel</button><button data-apply class="primary">Apply to this layer</button></footer>';
+      '<header><div><h2>Its own look</h2><p class="layer-look-name"></p></div><button data-close class="close-dialog" aria-label="Close layer look">×</button></header><div class="layer-look-body"><div class="layer-look-preview"><canvas aria-label="Selected layer preview"></canvas><p class="hint">This layer on its own.</p><p data-error role="status"></p></div><div class="layer-look-fields fields"><nav class="seg" aria-label="Layer look sections"></nav></div></div><footer><button data-copy>Copy the whole look</button><button data-cancel>Cancel</button><button data-apply class="primary">Apply to this layer</button></footer>';
     dlg.querySelector(".layer-look-name").textContent = l.name;
     const fields = dlg.querySelector(".layer-look-fields"),
       nav = fields.querySelector("nav");
     const panels = {};
-    for (const name of ["Treatment", "Colour", "Light", "Lens", "Finish"]) {
+    for (const name of ["Print", "Colour", "Light", "Lens", "Finish"]) {
       const b = document.createElement("button");
       b.textContent = name;
       b.type = "button";
       b.dataset.page = name;
       nav.append(b);
       const s = document.createElement("section");
-      s.hidden = name !== "Treatment";
+      s.hidden = name !== "Print";
       panels[name] = s;
       fields.append(s);
       b.onclick = () => {
@@ -246,9 +216,10 @@
           .querySelectorAll("button")
           .forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       };
-      b.setAttribute("aria-pressed", String(name === "Treatment"));
+      b.setAttribute("aria-pressed", String(name === "Print"));
     }
-    const bindings = [];
+    const words = { rgb: "RGB stripes", bgr: "BGR stripes", dots: "Dots", slots: "Staggered slots", mono: "One ink", source: "From the picture", palette: "From the inks", crt: "CRT glass", off: "None", mirror: "Mirror fold", ellipses: "Ovals" },
+      bindings = [];
     const get = (obj, path) => path.split(".").reduce((a, k) => a[k], obj);
     function put(path, value) {
       const next = copy(local),
@@ -273,6 +244,16 @@
     function control(page, label, path, type, options, min, max, step) {
       const row = document.createElement("label");
       row.textContent = label;
+      const dial = type === "range",
+        scale = dial && max <= 1 ? 100 : 1;
+      if (dial) {
+        type = "number";
+        min *= scale;
+        max *= scale;
+        step *= scale;
+        row.className = "dial";
+        if (scale > 1) row.dataset.unit = "%";
+      } else if (type === "checkbox") row.className = "check";
       const el = document.createElement(type === "select" ? "select" : "input");
       el.dataset.setting = path;
       if (type === "select")
@@ -285,20 +266,19 @@
           el.step = step;
         }
       }
-      row.append(el);
-      const output = document.createElement("output");
-      if (type === "range") row.append(output);
+      if (type === "checkbox") row.prepend(el);
+      else row.append(el);
       panels[page].append(row);
-      bindings.push({ el, path, output });
+      bindings.push({ el, path, scale });
       el.addEventListener(
-        type === "range" || type === "color" ? "input" : "change",
+        dial || type === "color" ? "input" : "change",
         () =>
           put(
             path,
             type === "checkbox"
               ? el.checked
-              : ["number", "range"].includes(type)
-                ? +el.value
+              : dial
+                ? +(el.value / scale).toFixed(4)
                 : el.value,
           ),
       );
@@ -310,43 +290,44 @@
         n,
         k,
         "select",
-        vs.map((v) => (Array.isArray(v) ? v : [v, v])),
+        vs.map((v) => (Array.isArray(v) ? v : [v, words[v] || v[0].toUpperCase() + v.slice(1)])),
       );
     const range = (p, n, k, a, b, s) =>
       control(p, n, k, "range", null, a, b, s);
     const tick = (p, n, k) => control(p, n, k, "checkbox");
-    select("Treatment", "Main treatment", "studio.family", [
-      ["print", "Dither / halftone"],
-      ["screen", "Luminous screen"],
-      ["characters", "Characters"],
+    select("Print", "Kind", "studio.family", [
+      ["print", "Dither or halftone"],
+      ["screen", "Screen"],
+      ["characters", "Type"],
     ]);
     select(
-      "Treatment",
-      "Dither / halftone method",
+      "Print",
+      "Style",
       "method",
-      Dither.methods.map((v) => [v, methodHints[v]?.split(".")[0] || v]),
+      Dither.methods.map((v) => [v, JagoDitherLook.styleName(v)]),
     );
-    range("Treatment", "Pattern cell size", "cell", 1, 24, 1);
-    range("Treatment", "Halftone pattern size", "patternScale", 0.5, 6, 0.05);
-    range("Treatment", "Pattern angle", "patternAngle", -180, 180, 1);
-    range("Treatment", "Screen columns", "studio.screenColumns", 12, 240, 1);
-    select("Treatment", "Screen cells", "studio.screenMask", [
+    range("Print", "Mark size", "cell", 1, 24, 1);
+    range("Print", "Pattern size", "patternScale", 0.5, 6, 0.05);
+    range("Print", "Pattern angle", "patternAngle", -180, 180, 1);
+    range("Print", "Columns", "studio.screenColumns", 12, 240, 1);
+    select("Print", "Cells", "studio.screenMask", [
       "rgb",
       "bgr",
       "dots",
       "slots",
     ]);
-    range("Treatment", "Cell gap", "studio.screenGap", 0, 0.8, 0.01);
-    range("Treatment", "Screen brightness", "studio.screenGain", 0.5, 6, 0.1);
-    range("Treatment", "Character columns", "studio.columns", 12, 160, 1);
-    range("Treatment", "Character size", "studio.glyphScale", 0.4, 1.4, 0.02);
-    control("Treatment", "Character set", "studio.charset", "text");
+    range("Print", "Dark gaps", "studio.screenGap", 0, 0.8, 0.01);
+    range("Print", "Screen brightness", "studio.screenGain", 0.5, 6, 0.1);
+    range("Print", "Columns", "studio.columns", 12, 160, 1);
+    range("Print", "Letter size", "studio.glyphScale", 0.4, 1.4, 0.02);
+    control("Print", "Characters", "studio.charset", "text");
     range("Colour", "Brightness", "brightness", -100, 100, 1);
     range("Colour", "Contrast", "contrast", -90, 100, 1);
     range("Colour", "Gamma", "gamma", 0.25, 3, 0.05);
     range("Colour", "Saturation", "saturation", 0, 200, 1);
     const pal = document.createElement("label");
-    pal.textContent = "Palette · 2–8 hex colours, separated by spaces";
+    pal.className = "tall";
+    pal.textContent = "Inks, paper last";
     const inkInput = document.createElement("input");
     inkInput.dataset.palette = "";
     pal.append(inkInput);
@@ -367,21 +348,21 @@
         dlg.querySelector("[data-error]").textContent = e.message;
       }
     };
-    select("Colour", "Screen colour", "studio.screenColour", [
+    select("Colour", "Cell colours", "studio.screenColour", [
       "source",
       "palette",
     ]);
-    select("Colour", "Character colour", "studio.charColour", [
+    select("Colour", "Letter colours", "studio.charColour", [
       "mono",
       "source",
       "palette",
     ]);
-    control("Colour", "Character ink", "studio.ink", "color");
-    control("Colour", "Character background", "studio.background", "color");
+    control("Colour", "Letters", "studio.ink", "color");
+    control("Colour", "Background", "studio.background", "color");
     tick("Colour", "Layered inks", "riso.enabled");
-    select("Colour", "Ink placement", "studio.optics.inkStage", [
-      ["integrated", "Integrated print"],
-      ["after", "After treatment"],
+    select("Colour", "Inks print", "studio.optics.inkStage", [
+      ["integrated", "With their own screen"],
+      ["after", "Over the print"],
     ]);
     for (let n = 0; n < 3; n++) {
       tick("Colour", "Use ink " + (n + 1), "riso.inks." + n + ".enabled");
@@ -393,24 +374,24 @@
       );
     }
     range("Light", "Screen glow", "studio.screenGlow", 0, 1, 0.01);
-    tick("Light", "Protect dark areas", "studio.optics.protectShadows");
-    tick("Light", "Highlight halation", "studio.optics.halationEnabled");
-    range("Light", "Halo strength", "studio.optics.halation", 0, 1, 0.01);
+    tick("Light", "Keep shadows quiet", "studio.optics.protectShadows");
+    tick("Light", "Halo around highlights", "studio.optics.halationEnabled");
+    range("Light", "Halo", "studio.optics.halation", 0, 1, 0.01);
     control("Light", "Halo tint", "studio.optics.halationTint", "color");
-    tick("Lens", "Enable lens", "studio.optics.lensEnabled");
+    tick("Lens", "Use lens", "studio.optics.lensEnabled");
     select("Lens", "Lens style", "studio.optics.lensType", [
       "crt",
       "fisheye",
       "barrel",
       "pincushion",
     ]);
-    range("Lens", "Lens strength", "studio.optics.lensAmount", 0, 1, 0.01);
-    select("Lens", "Apply lens to", "studio.optics.lensStage", [
-      ["source", "Source artwork"],
-      ["screen", "Finished screen"],
+    range("Lens", "Curve", "studio.optics.lensAmount", 0, 1, 0.01);
+    select("Lens", "Order", "studio.optics.lensStage", [
+      ["source", "Bend the picture"],
+      ["screen", "Bend the marks"],
     ]);
-    tick("Lens", "Automatically fill frame", "studio.optics.lensAutoFrame");
-    tick("Finish", "Additional texture", "studio.optics.textureEnabled");
+    tick("Lens", "Fill the frame", "studio.optics.lensAutoFrame");
+    tick("Finish", "Extra texture", "studio.optics.textureEnabled");
     select("Finish", "Texture", "studio.optics.textureMethod", [
       "dots",
       "ellipses",
@@ -436,24 +417,24 @@
       1,
       0.01,
     );
-    tick("Finish", "Rolling scanlines", "studio.optics.scanRoll");
+    tick("Finish", "Roll slowly", "studio.optics.scanRoll");
     tick("Finish", "Colour fringe", "studio.optics.fringeEnabled");
-    range("Finish", "Fringe width", "studio.optics.fringe", 0, 12, 0.1);
-    tick("Finish", "Phosphor trail", "studio.optics.trailsEnabled");
-    range("Finish", "Trail strength", "studio.optics.trails", 0, 1, 0.01);
-    tick("Finish", "Vignette", "studio.optics.vignetteEnabled");
-    tick("Treatment", "Enable treatment", "studio.optics.treatmentEnabled");
-    select("Treatment", "Warp", "studio.warp", [
+    range("Finish", "Fringe", "studio.optics.fringe", 0, 12, 0.1);
+    tick("Finish", "Light trails", "studio.optics.trailsEnabled");
+    range("Finish", "Trail", "studio.optics.trails", 0, 0.8, 0.01);
+    tick("Finish", "Soft dark corners", "studio.optics.vignetteEnabled");
+    tick("Print", "Use the print treatment", "studio.optics.treatmentEnabled");
+    select("Print", "Warp", "studio.warp", [
       "off",
       "wave",
       "swirl",
       "mirror",
       "pinch",
     ]);
-    range("Treatment", "Warp strength", "studio.warpAmount", 0, 100, 1);
-    tick("Treatment", "Animate warp", "studio.warpAnimate");
-    tick("Light", "Enable light stage", "studio.optics.lightEnabled");
-    tick("Finish", "Enable finish stage", "studio.optics.finishEnabled");
+    range("Print", "Warp strength", "studio.warpAmount", 0, 100, 1);
+    tick("Print", "Move once per loop", "studio.warpAnimate");
+    tick("Light", "Use light", "studio.optics.lightEnabled");
+    tick("Finish", "Use finish", "studio.optics.finishEnabled");
     const clean = [{ ...copy(l), opacity: 100, blend: "source-over" }],
       source = sampled(at, clean, false, Math.min(opts.width, 720)),
       prev = sampled(
@@ -474,7 +455,7 @@
         0,
       );
     function refresh() {
-      for (const { el, path, output } of bindings) {
+      for (const { el, path, scale } of bindings) {
         const v = get(local, path);
         el.closest("label").hidden =
           path.startsWith("studio.screen") ||
@@ -496,10 +477,10 @@
                 : false;
         if (document.activeElement !== el) {
           if (el.type === "checkbox") el.checked = v;
-          else el.value = v;
+          else el.value = el.type === "number" ? +(v * scale).toFixed(3) : v;
         }
-        output.textContent = el.type === "range" ? v : "";
       }
+      JagoLook.fill(dlg);
       if (document.activeElement !== inkInput)
         inkInput.value = local.palette.join(" ");
     }

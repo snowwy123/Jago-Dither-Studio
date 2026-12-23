@@ -1,54 +1,17 @@
 // SPDX-License-Identifier: MIT
 (function () {
   "use strict";
-  const panel = document.querySelector('[data-panel="play"]'),
-    oldSource = panel.querySelector("section"),
-    directions = $("seededDirections"),
-    looks = [...panel.children].filter((x) => x !== oldSource);
-  const tabs = document.createElement("nav");
-  tabs.className = "explore-pages";
-  tabs.setAttribute("aria-label", "Explore sections");
-  const examples = document.createElement("section");
-  examples.id = "exploreExamples";
-  examples.innerHTML =
-    '<h2>Examples</h2><p>Original artwork, complete looks and moving projects—all in one gallery.</p><button id="browseExamples" class="primary">Browse examples…</button><p class="hint">20 examples · includes AFTER HOURS and Live Looks · works offline</p>';
-  examples.querySelector(".hint").textContent =
-    ditherExamples.length +
-    " examples · includes AFTER HOURS and Live Looks · works offline";
-  const dirPage = document.createElement("section");
-  dirPage.id = "exploreDirections";
-  dirPage.append(directions);
-  const lookPage = document.createElement("div");
-  lookPage.id = "exploreLooks";
-  lookPage.append(...looks);
-  lookPage.querySelector("h2").textContent = "Looks for your artwork";
-  oldSource.remove();
-  panel.replaceChildren(tabs, examples, lookPage, dirPage);
-  const pages = { examples, looks: lookPage, directions: dirPage };
-  let selected = "examples";
+  const pages = { looks: $("exploreLooks"), examples: $("exploreExamples"), directions: $("exploreDirections") };
+  let selected = "looks";
   function show(name) {
     selected = name;
-    for (const [key, page] of Object.entries(pages)) page.hidden = key !== name;
-    for (const b of tabs.children)
-      b.setAttribute("aria-selected", String(b.dataset.explorePage === name));
+    for (const [key, page] of Object.entries(pages)) {
+      page.hidden = key !== name;
+      $("exploreTab-" + key).setAttribute("aria-pressed", String(key === name));
+    }
+    window.JagoDitherShell?.explore();
   }
-  for (const [key, name] of [
-    ["examples", "Examples"],
-    ["looks", "Looks & recipes"],
-    ["directions", "Your directions"],
-  ]) {
-    const b = document.createElement("button");
-    b.textContent = name;
-    b.dataset.explorePage = key;
-    b.id = "exploreTab-" + key;
-    b.setAttribute("aria-controls", pages[key].id);
-    pages[key].setAttribute("role", "tabpanel");
-    pages[key].setAttribute("aria-labelledby", b.id);
-    b.setAttribute("role", "tab");
-    b.onclick = () => show(key);
-    tabs.append(b);
-  }
-  tabs.setAttribute("role", "tablist");
+  for (const key of Object.keys(pages)) $("exploreTab-" + key).onclick = () => show(key);
   let currentDialog = null;
   let bankPromise = null;
   const unpack = async (value) =>
@@ -71,6 +34,29 @@
     }
     return doc;
   }
+  async function openExample(item) {
+    if (item.study) await loadStudy(item.study);
+    else {
+      const doc = await projectFor(item);
+      await readProject(new File([JSON.stringify(doc)], item.id + ".jagodither", { type: "application/json" }));
+    }
+    toast(item.name + " opened. Undo brings your work back.");
+  }
+  $("examplePicks").append(
+    ...ditherExamples.map((item) => {
+      const b = document.createElement("button"),
+        img = document.createElement("img");
+      b.className = "pick";
+      b.title = item.description;
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = item.thumbnail;
+      b.append(img, item.name);
+      if (item.moving) b.append(Object.assign(document.createElement("small"), { textContent: "Moves" }));
+      b.onclick = () => safe(() => busy || openExample(item));
+      return b;
+    }),
+  );
   function open(filter = "all") {
     if (busy)
       return toast("Finish the current export before browsing examples.");
@@ -85,7 +71,7 @@
     currentDialog = dlg;
     dlg.className = "example-gallery";
     dlg.innerHTML =
-      '<header><div><h2>Examples</h2><p>Choose a project to explore. Your previous work remains available through Undo.</p></div><button data-close aria-label="Close examples">×</button></header><div class="example-filters"><label>Find<input data-search type="search" placeholder="Chrome, halftone, letters…"></label><label>Motion<select data-motion><option value="all">Still & moving</option><option value="still">Still</option><option value="moving">Moving</option></select></label><label>Collection<select data-group><option value="all">All collections</option></select></label><output data-count aria-live="polite"></output></div><p class="hint">Complete projects include their effects. Wobble source drawings keep your current look. Save your work first if you want a separate file.</p><p data-status role="status"></p><div class="example-grid"></div>';
+      '<header><div><h2>Examples</h2><p>Complete projects you can take apart. Undo brings your work back.</p></div><button data-close class="close-dialog" aria-label="Close examples">×</button></header><div class="example-filters"><label>Find<input data-search type="search" placeholder="Chrome, halftone, letters…"></label><label>Motion<select data-motion><option value="all">Still and moving</option><option value="still">Still</option><option value="moving">Moving</option></select></label><label>Collection<select data-group><option value="all">All collections</option></select></label><output data-count aria-live="polite"></output></div><p data-status role="status"></p><div class="example-grid"></div>';
     const grid = dlg.querySelector(".example-grid"),
       motion = dlg.querySelector("[data-motion]"),
       group = dlg.querySelector("[data-group]"),
@@ -143,12 +129,11 @@
       const meta = document.createElement("small");
       meta.textContent =
         (item.moving ? "Moving" : "Still") +
-        " · " +
-        (item.study ? "Source drawing" : "Complete project");
+        (item.study ? ", keeps your look" : "");
       const desc = document.createElement("p");
       desc.textContent = item.description;
       const button = document.createElement("button");
-      button.textContent = item.study ? "Use source drawing" : "Open project";
+      button.textContent = "Open";
       button.dataset.openExample = item.id;
       button.onclick = () =>
         safe(async () => {
@@ -158,19 +143,10 @@
           dlg.querySelector("[data-status]").textContent =
             "Opening " + item.name + "…";
           try {
-            if (item.study) await loadStudy(item.study);
-            else {
-              const doc = await projectFor(item);
-              await readProject(
-                new File([JSON.stringify(doc)], item.id + ".jagodither", {
-                  type: "application/json",
-                }),
-              );
-            }
+            await openExample(item);
             opening = false;
             close();
             showTab(window.JagoDitherLayers?.active() ? "layers" : "print");
-            toast(item.name + " ready. Undo returns to your previous work.");
           } catch (e) {
             opening = false;
             dlg.querySelectorAll("button").forEach((b) => (b.disabled = false));
@@ -184,16 +160,7 @@
     refresh();
     dlg.showModal();
   }
-  $("browseExamples").onclick = () => open();
-  const moving = document
-    .querySelector("#lookAllMethods")
-    ?.parentElement?.querySelectorAll("button");
-  for (const b of moving || [])
-    if (b.textContent === "Load an editable moving study") {
-      b.textContent = "Explore examples →";
-      b.onclick = () => open();
-    }
-  $("motionDemo").textContent = "Browse moving examples…";
+  $("browseExamples").onclick = $("menuExamples").onclick = $("emptyExamples").onclick = () => open();
   $("motionDemo").onclick = () => open("moving");
   window.JagoDitherExplore = {
     show,

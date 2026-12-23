@@ -17,3 +17,6 @@ Dither 1.9 optics, masks, texture stages and look-builder controls are original 
 
 
 Dither 1.10 layer-scope authoring, linked comparison, bounded slider previews and interpolated mask editing are original JAGO code. Live examples use original embedded artwork and editable text. References and composition decisions: Documentation/Layer-authoring-research.md.
+
+
+The interface uses Albert Sans and Bowlby One, bundled unmodified under the SIL Open Font License 1.1. Keep Notices/albertsans-OFL.txt and Notices/bowlbyone-OFL.txt when sharing.

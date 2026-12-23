@@ -1,23 +1,8 @@
 // SPDX-License-Identifier: MIT
 (() => {
   "use strict";
-  const panel = document.createElement("section");
-  panel.id = "motionWorkshop";
-  panel.innerHTML =
-    '<h3>Clips & loops</h3><p class="hint">Turn a short video into an editable print loop. Import visual frames and optionally keep the selected soundtrack, entirely offline.</p><div class="row"><button id="motionImport">Import video clip…</button><button id="motionDemo">Try a moving print</button><button id="motionPNG">Import PNG loop…</button></div><label class="check"><input id="motionStable" type="checkbox" checked> Stable print · fixed texture and ink registration</label><p class="hint">Your chosen inks stay the same across every frame. Turn this off to use intentional boiling, shifting or motion controls in Move.</p><p id="motionSummary" class="hint" role="status">MP4 / WebM / MOV where the device can decode them · up to 12 seconds.</p>';
-  document.querySelector('[data-panel="move"]').prepend(panel);
-  $("imageFile").accept += ",video/mp4,video/webm,video/quicktime,.mov,.m4v";
-  $("importBtn").querySelector("span").textContent = "Add image / clip";
-  const importButton = document.createElement("button");
-  importButton.id = "quickVideoImport";
-  importButton.textContent = "Import video…";
-  $("importLoop").after(importButton);
-  const inputFile = document.createElement("input");
-  inputFile.type = "file";
-  inputFile.accept = "video/*,.mp4,.webm,.mov,.m4v";
-  inputFile.hidden = true;
-  document.body.append(inputFile);
-  $("motionImport").onclick = importButton.onclick = () => inputFile.click();
+  const inputFile = $("videoFile");
+  $("motionImport").onclick = () => inputFile.click();
   inputFile.onchange = () => {
     const file = inputFile.files[0];
     inputFile.value = "";
@@ -35,15 +20,8 @@
   function summary() {
     const loops = scene.layers.filter((l) => l.frames);
     $("motionSummary").textContent = loops.length
-      ? loops.length +
-        " loop layer" +
-        (loops.length === 1 ? "" : "s") +
-        " · " +
-        opts.seconds.toFixed(2) +
-        " s · " +
-        frameCount() +
-        " output frames · saved inside your project"
-      : "Import a short clip, a PNG sequence, or try the moving example.";
+      ? (loops.length === 1 ? "One loop" : loops.length + " loops") + " on the page. Plays " + frameCount() + " frames in " + Number(opts.seconds.toFixed(2)) + " s."
+      : "Bring in a clip of up to 12 seconds, or a PNG loop from another studio.";
   }
   const oldSync = sync;
   sync = function () {
@@ -71,7 +49,7 @@
       sync();
       requestPrint();
       showTab("move");
-      toast("Gentle texture tide enabled. Adjust it in Move.");
+      toast("The marks now drift gently. Change that under Texture movement.");
     }
   };
   function dialog(title) {
@@ -114,15 +92,15 @@
         throw Error(
           "Project changed while inspecting the clip. Import again into the current project.",
         );
-      dlg = dialog("Import a print clip");
+      dlg = dialog("Import a clip");
       dlg.innerHTML +=
-        '<video controls muted playsinline style="width:100%;max-height:220px"></video><div class="motion-fields"><label>Start · seconds<input id="clipStart" type="number" min="0" step="0.01" value="0"></label><label>End · seconds<input id="clipEnd" type="number" min="0.25" step="0.01"></label><label>Sampling rate<select id="clipFps"><option>6</option><option selected>12</option><option>24</option></select></label><label>Longest edge<select id="clipSize"><option>320</option><option>480</option><option selected>640</option><option>960</option></select></label><label>Destination<select id="clipDestination"><option value="new">New composition · Undo returns to this one</option><option value="add">Add as a layer to this composition</option></select></label></div><label class="check"><input id="clipKeepAudio" type="checkbox"> Keep selected audio · replaces this composition’s clip soundtrack</label><p class="hint">A shared palette and fixed pattern prevent random texture resets. Source cuts remain cuts; this does not make an arbitrary clip seamless.</p><p id="clipEstimate" role="status"></p><progress id="clipProgress" max="1" value="0" hidden></progress><div class="row"><button id="clipCancel">Cancel</button><button id="clipApply" class="primary">Import frames</button></div>';
+        '<video controls muted playsinline style="width:100%;max-height:220px"></video><div class="motion-fields"><label>Start, seconds<input id="clipStart" type="number" min="0" step="0.01" value="0"></label><label>End, seconds<input id="clipEnd" type="number" min="0.25" step="0.01"></label><label>Frames per second<select id="clipFps"><option>6</option><option selected>12</option><option>24</option></select></label><label>Longest edge<select id="clipSize"><option>320</option><option>480</option><option selected>640</option><option>960</option></select></label><label>Destination<select id="clipDestination"><option value="new">A new page. Undo brings this one back</option><option value="add">A layer on this page</option></select></label></div><label class="check"><input id="clipKeepAudio" type="checkbox"> Keep its sound</label><p id="clipEstimate" role="status"></p><progress id="clipProgress" max="1" value="0" hidden></progress><div class="row"><button id="clipCancel">Cancel</button><button id="clipApply" class="primary">Import frames</button></div>';
       $("clipKeepAudio").disabled = !audioReady;
       $("clipKeepAudio").checked = !!audioReady;
       if (!audioReady)
         $("clipKeepAudio")
           .closest("label")
-          .append(" · no decodable audio track");
+          .append(" (this clip has none)");
       $("clipEnd").value = Math.min(3, duration).toFixed(2);
       $("clipEnd").max = duration;
       $("clipStart").max = duration;
@@ -157,13 +135,13 @@
           });
           $("clipEstimate").textContent =
             p.count +
-            " frames · " +
+            " frames, " +
             p.width +
             " × " +
             p.height +
-            " · " +
+            ", " +
             ((p.pixels * 4) / 1048576).toFixed(0) +
-            " MB decoded pixels. Saved PNG size varies.";
+            " MB in memory";
           $("clipApply").disabled = false;
           return p;
         } catch (error) {
@@ -294,7 +272,7 @@
           finished();
           showTab("print");
           toast(
-            "Clip imported as editable frames. Save the project to keep them.",
+            "Clip added. Save the project to keep its frames.",
           );
         } catch (error) {
           if (!job.cancelled) toast(error.message);
@@ -384,15 +362,6 @@
   }
   $("motionDemo").onclick = demo;
   $("motionPNG").onclick = () => $("sequenceFile").click();
-  for (const [value, label] of [
-    ["mp4", "MP4 · exact frames"],
-    ["webm", "WebM · exact frames"],
-  ]) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    $("exportFormat").append(option);
-  }
   const oldExport = exportPrint;
   exportPrint = async function () {
     if (!["mp4", "webm"].includes($("exportFormat").value)) return oldExport();
@@ -412,7 +381,7 @@
       c = makeCanvas(1, 1);
     const keepAudio = $("clipExportAudio")?.checked && scene.clipAudio;
     let output, video, audio, audioBuffer;
-    busy = true;
+    setBusy(true);
     cancelled = false;
     $("doExport").disabled = true;
     $("cancelExport").hidden = false;
@@ -426,7 +395,7 @@
       if (keepAudio) {
         if (!window.AudioEncoder)
           throw Error(
-            "Audio encoding is unavailable. Untick Include clip soundtrack to export silent video.",
+            "Audio encoding is unavailable. Turn off Include the clip sound for a silent video.",
           );
         const config = {
           codec: kind === "mp4" ? "mp4a.40.2" : "opus",
@@ -436,7 +405,7 @@
         };
         if (!(await AudioEncoder.isConfigSupported(config)).supported)
           throw Error(
-            "This audio format is unavailable. Try WebM or untick Include clip soundtrack.",
+            "This audio format is unavailable. Try WebM, or turn off Include the clip sound.",
           );
         audioBuffer = await DitherClipAudio.buffer(keepAudio, saved.seconds);
       }
@@ -530,12 +499,7 @@
         await video.add((i * saved.seconds) / count, saved.seconds / count);
         $("exportProgress").value = (i + 1) / count;
         $("exportInfo").textContent =
-          "Rendering " +
-          (i + 1) +
-          " / " +
-          count +
-          " exact frames" +
-          (audio ? " · with clip audio" : " · silent");
+          "Drawing frame " + (i + 1) + " of " + count;
         await new Promise((r) => setTimeout(r, 0));
       }
       if (cancelled) throw Error("Export cancelled.");
@@ -549,11 +513,10 @@
         new Blob([output.target.buffer], { type: "video/" + kind }),
         fileName("." + kind),
       );
-      $("exportDialog").close();
       toast(
         audio
-          ? "Exact-frame video exported with its clip soundtrack."
-          : "Exact-frame silent video exported.",
+          ? "Your video is ready, with its sound."
+          : "Your video is ready.",
       );
     } catch (error) {
       if (output && !["finalized", "canceled"].includes(output.state))
@@ -563,7 +526,7 @@
       toast(error.message);
     } finally {
       delete window.ditherVideoTarget;
-      busy = false;
+      setBusy(false);
       $("doExport").disabled = false;
       $("cancelExport").hidden = true;
       $("exportProgress").hidden = true;
@@ -574,11 +537,7 @@
   exportInfo = function () {
     exportInfoBase();
     if (["mp4", "webm"].includes($("exportFormat").value))
-      $("exportInfo").textContent +=
-        " · opaque video · maximum 2048 px per edge" +
-        (scene.clipAudio
-          ? " · optional clip soundtrack"
-          : " · silent, no clip soundtrack");
+      $("exportInfo").textContent += scene.clipAudio ? "" : ", silent";
   };
   $("exportFormat").onchange = exportInfo;
   $("exportScale").onchange = exportInfo;

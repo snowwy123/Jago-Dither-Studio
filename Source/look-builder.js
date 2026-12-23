@@ -1,87 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Reuse existing controls and bindings; selecting settings never enables a stage.
+// Print kinds and styles, effect switches, and the area an effect covers.
 (() => {
   "use strict";
-  const O = DitherOptics,
-    panel = document.querySelector('[data-panel="print"]'),
-    classic = $("method").closest("section"),
-    host = $("treatmentStudio");
-  const root = document.createElement("section");
-  root.id = "lookBuilder";
-  root.innerHTML = `<div class="look-title"><h2>Build your look</h2><button id="lookCompare" title="Switch between original and finished preview">Before / after</button></div><p class="hint">Choose a treatment. Add or bypass effects without losing their settings.</p><nav id="lookSteps" aria-label="Look settings"></nav><div id="lookStages" aria-label="Your effect switches"></div><p id="lookStageHint" class="hint" role="status"></p><label>Quick starting look<select id="lookRecipe"><option value="">Choose a starting point…</option><option value="quiet">Colour from the dark</option><option value="colourOnly">Saturated colour only</option><option value="glass">Curved phosphor screen</option><option value="tape">Worn tape · soft colour fringe</option><option value="bent">Bent signal · rolling bands</option><option value="wide">Fisheye colour print</option><option value="poster">Classic dot poster</option><option value="combined">Dither + line texture</option><option value="terminal">Terminal with scanlines</option></select></label><p class="hint">Starting looks replace effects; they keep artwork, timing and saved directions.</p>`;
-  panel.prepend(root);
-  const pages = {};
-  let current = "treat";
-  const stageDefs = [
-    ["treatmentEnabled", "Treatment", "treat"],
-    ["textureEnabled", "Texture", "treat"],
-    ["inks", "Inks", "colour"],
-    ["warpEnabled", "Warp", "treat"],
-    ["lightEnabled", "Light", "light"],
-    ["lensEnabled", "Lens", "lens"],
-    ["finishEnabled", "Finish", "finish"],
-  ];
-  for (const [id, label] of [
-    ["treat", "Treat"],
-    ["colour", "Colour"],
-    ["light", "Light"],
-    ["lens", "Lens"],
-    ["finish", "Finish"],
-  ]) {
-    const button = document.createElement("button");
-    button.textContent = label;
-    button.dataset.lookStep = id;
-    button.onclick = () => open(id, true);
-    $("lookSteps").append(button);
-    const page = document.createElement("div");
-    page.dataset.lookPage = id;
-    panel.append(page);
-    pages[id] = page;
-  }
-  const dock = document.createElement("div");
-  dock.id = "lookDock";
-  dock.append($("lookSteps"));
-  const effectsLink = document.createElement("button");
-  effectsLink.id = "lookEffectsLink";
-  effectsLink.onclick = () => scrollInspector(root);
-  dock.append(effectsLink);
-  panel.prepend(dock);
-  function scrollInspector(target) {
-    const inspector = panel.closest(".inspector"),
-      top =
-        target.getBoundingClientRect().top -
-        inspector.getBoundingClientRect().top;
-    inspector.scrollTop = Math.max(
-      0,
-      inspector.scrollTop + top - 57 - dock.getBoundingClientRect().height - 10,
-    );
-  }
-  function open(id, scroll = false) {
-    current = id;
-    for (const [key, page] of Object.entries(pages)) page.hidden = key !== id;
-    for (const b of $("lookSteps").children) {
-      b.setAttribute("aria-pressed", b.dataset.lookStep === id);
-      b.classList.toggle("active", b.dataset.lookStep === id);
-    }
-    const key = stageDefs.find((d) => d[2] === id)?.[0],
-      on = stageOn(key);
-    $("lookStageHint").textContent =
-      id === "colour"
-        ? "Palette and overlapping inks are separate: inks can print over any treatment."
-        : on
-          ? "Settings below · your other effects stay enabled."
-          : "Bypassed · edit freely, then enable above.";
-    effectsLink.textContent =
-      (id === "colour"
-        ? "Inks"
-        : id === "treat"
-          ? "Treatment"
-          : id[0].toUpperCase() + id.slice(1)) +
-      " " +
-      (on ? "on" : "off") +
-      " · switches ↑";
-    if (scroll) scrollInspector(pages[id]);
-  }
+  const O = DitherOptics;
   function applyOpt(values, record = true) {
     const s = opts.studio,
       o = { ...s.optics, ...values };
@@ -146,218 +67,82 @@
     if (key === "finishEnabled") return o.finishEnabled && finishConfigured();
     return o[key];
   }
-  for (const [key, label, page] of stageDefs) {
-    const row = document.createElement("div");
-    row.className = "look-stage";
-    const toggle = document.createElement("input");
-    toggle.type = "checkbox";
-    toggle.id = "lookStage_" + key;
-    toggle.setAttribute("aria-label", "Enable " + label.toLowerCase());
+  for (const key of ["treatmentEnabled", "textureEnabled", "inks", "warpEnabled", "lightEnabled", "lensEnabled", "finishEnabled"]) {
+    const toggle = $("lookStage_" + key);
     toggle.onchange = () =>
       safe(() => {
         if (busy) return;
+        const on = toggle.checked;
         if (key === "inks") {
-          opts = Dither.settings({
-            ...opts,
-            riso: { ...opts.riso, enabled: toggle.checked },
-            studio: {
-              ...opts.studio,
-              optics: { ...opts.studio.optics, inkStage: "after" },
-            },
-          });
-          remember();
-          sync();
-          requestPrint();
-        } else if (
-          key === "warpEnabled" &&
-          toggle.checked &&
-          opts.studio.warp === "off"
-        ) {
-          opts = Dither.settings({
-            ...opts,
-            studio: {
-              ...opts.studio,
-              warp: "wave",
-              optics: { ...opts.studio.optics, warpEnabled: true },
-            },
-          });
-          remember();
-          sync();
-          requestPrint();
-        } else if (
-          key === "lightEnabled" &&
-          toggle.checked &&
-          !lightConfigured()
-        )
-          applyOpt({ lightEnabled: true, halationEnabled: true });
-        else if (
-          key === "finishEnabled" &&
-          toggle.checked &&
-          !finishConfigured()
-        )
-          applyOpt({ finishEnabled: true, scanEnabled: true });
-        else applyOpt({ [key]: toggle.checked });
+          // Inks start over the print, so turning them on never replaces it.
+          opts = Dither.settings({ ...opts, riso: { ...opts.riso, enabled: on } });
+          applyOpt(on ? { inkStage: "after" } : {});
+        } else if (key === "warpEnabled" && on && opts.studio.warp === "off") {
+          opts = Dither.settings({ ...opts, studio: { ...opts.studio, warp: "wave" } });
+          applyOpt({ warpEnabled: true });
+        } else if (key === "lightEnabled" && on && !lightConfigured()) applyOpt({ lightEnabled: true, halationEnabled: true });
+        else if (key === "finishEnabled" && on && !finishConfigured()) applyOpt({ finishEnabled: true, scanEnabled: true });
+        else applyOpt({ [key]: on });
       });
-    const edit = document.createElement("button");
-    edit.id = "lookEdit_" + key;
-    edit.onclick = () => {
-      showTab("print");
-      open(page, true);
-      if (key === "textureEnabled") textureBox.open = true;
-      if (key === "warpEnabled") $("studioWarp").open = true;
-    };
-    row.append(toggle, edit);
-    $("lookStages").append(row);
+    // The switch sits in a heading that also opens its card. Turning it on shows its settings.
+    toggle.addEventListener("change", () => {
+      const card = toggle.closest("details");
+      if (card && toggle.checked) card.open = true;
+    });
   }
-  const controls = [];
-  function field(parent, key, label, type, extra) {
-    const box = document.createElement("label");
-    box.textContent = label;
-    const input = document.createElement(
-      type === "select" ? "select" : "input",
-    );
-    if (type === "select")
-      for (const [v, t] of extra) input.append(new Option(t, v));
-    else {
-      input.type = type;
-      if (type === "range" || type === "number") {
-        const [min, max, step] = extra;
-        Object.assign(input, { min, max, step });
-      }
+  // Friendly names first; the traditional name is in the title.
+  const styles = {
+    dither: {
+      bayer4: ["Classic", "Ordered, Bayer 4"], atkinson: ["Soft scatter", "Atkinson"], floyd: ["Detailed", "Floyd–Steinberg"],
+      bayer2: ["Bold checks", "Ordered, Bayer 2"], bayer8: ["Fine checks", "Ordered, Bayer 8"], grain: ["Grain", "Fixed random grain"],
+      bayer16: ["Finest checks", "Ordered, Bayer 16"], burkes: ["Wide scatter", "Burkes"], sierra: ["Light scatter", "Sierra Lite"],
+      sierra3: ["Woven scatter", "Sierra"], jjn: ["Open scatter", "Jarvis–Judice–Ninke"], stucki: ["Crumbs", "Stucki"],
+      threshold: ["Cut paper", "Threshold, no pattern"], ascii: ["Typewriter", "Characters"], custom: ["Your tile", "Your own 4 × 4 tile"]
+    },
+    halftone: {
+      dots: ["Dots", "Round halftone"], ellipse: ["Ovals", "Elliptical halftone"], lines: ["Lines", "Diagonal hatch"],
+      crosshatch: ["Crosshatch", "Two crossing hatches"], diamonds: ["Diamonds", "Argyle"], rings: ["Rings", "Concentric bands"],
+      weave: ["Weave", "Woven cloth"], bricks: ["Bricks", "Staggered rows"], zigzag: ["Zigzag", "Chevrons"],
+      scales: ["Scales", "Fish scales"], sparkles: ["Sparkles", "Small crosses"], maze: ["Maze", "Horizontal and vertical blocks"]
     }
-    input.id = "look_" + key;
-    box.append(input);
-    const value = type === "range" ? document.createElement("output") : null;
-    if (value) box.append(value);
-    parent.append(box);
-    controls.push({ key, input, value });
-    input.addEventListener(
-      ["range", "color"].includes(type) ? "input" : "change",
-      () =>
-        safe(() => {
-          if (busy) return;
-          const v =
-            type === "checkbox"
-              ? input.checked
-              : ["range", "number"].includes(type)
-                ? +input.value
-                : input.value;
-          applyOpt({ [key]: v }, !["range", "color"].includes(type));
-        }),
-    );
-    if (["range", "color"].includes(type))
-      input.addEventListener("change", () => {
-        if (!busy) remember();
-      });
-    return input;
-  }
-  function note(parent, text) {
-    const p = document.createElement("p");
-    p.className = "hint";
-    p.textContent = text;
-    parent.append(p);
-    return p;
-  }
-  function details(parent, title) {
-    const d = document.createElement("details");
-    d.append(
-      Object.assign(document.createElement("summary"), { textContent: title }),
-    );
-    parent.append(d);
-    return d;
-  }
-  const families = document.createElement("div");
-  families.className = "look-families";
-  families.id = "lookFamilies";
-  pages.treat.append(families);
-  for (const [id, name, sub] of [
-    ["dither", "Dither", "Ordered, scattered & error diffusion"],
-    ["halftone", "Halftone", "Dots, ellipses, lines & crosshatch"],
-    ["characters", "Characters", "Editable text cells"],
-    ["screen", "Luminous screen", "RGB cells, dots & slots"],
-  ]) {
-    const b = document.createElement("button");
-    b.dataset.lookFamily = id;
-    b.innerHTML = "<strong>" + name + "</strong><span>" + sub + "</span>";
-    b.onclick = () => safe(() => chooseFamily(id));
-    families.append(b);
-  }
-  const styleGrid = document.createElement("div");
-  styleGrid.className = "look-style-grid";
-  styleGrid.id = "lookStyles";
-  pages.treat.append(styleGrid);
-  const shapes = {
-    dither: [
-      ["bayer2", "Bold ordered"],
-      ["bayer4", "Classic ordered"],
-      ["bayer8", "Fine ordered"],
-      ["atkinson", "Soft diffusion"],
-      ["floyd", "Detailed diffusion"],
-      ["grain", "Scattered grain"],
-    ],
-    halftone: [
-      ["dots", "Round dots"],
-      ["ellipse", "Elliptical dots"],
-      ["lines", "Lines"],
-      ["crosshatch", "Crosshatch"],
-      ["diamonds", "Diamonds"],
-      ["rings", "Rings"],
-    ],
   };
-  const styleButtons = [];
-  for (const [group, items] of Object.entries(shapes))
-    for (const [method, label] of items) {
-      const b = document.createElement("button");
+  const groupFor = (method) => (styles.halftone[method] ? "halftone" : "dither");
+  let moreStyles = false;
+  const styleButtons = Object.entries(styles).flatMap(([group, list]) =>
+    Object.entries(list).map(([method, [label, title]]) => {
+      const b = JagoLook.pick(label, null, 84, 84);
+      b.title = title;
       b.dataset.styleGroup = group;
       b.dataset.method = method;
-      const canvas = makeCanvas(94, 54);
-      b.append(canvas, document.createTextNode(label));
-      b.onclick = () =>
-        safe(() => {
-          if (busy) return;
-          const o = opts.studio.optics;
-          if (
-            opts.riso.enabled &&
-            o.inkStage === "integrated" &&
-            group === "halftone"
-          ) {
-            const screen = method === "ellipse" ? "ellipses" : method;
-            opts = Dither.settings({
-              ...opts,
-              riso: { ...opts.riso, screen },
-              studio: { ...opts.studio, optics: { ...o, printGroup: group } },
-            });
-          } else
-            opts = Dither.settings({
-              ...opts,
-              method,
-              studio: { ...opts.studio, optics: { ...o, printGroup: group } },
-            });
-          remember();
-          sync();
-          requestPrint();
-        });
-      styleButtons.push({ b, canvas, method, group });
-      styleGrid.append(b);
+      b.onclick = () => safe(() => busy || JagoDitherControls.put("method", method));
+      $("method").append(new Option(label, method));
+      return { b, canvas: b.firstChild, method, group };
+    }),
+  );
+  $("lookStyles").append(...styleButtons.map((s) => s.b));
+  $("moreStyles").onclick = () => {
+    moreStyles = !moreStyles;
+    syncStyles();
+  };
+  function syncStyles() {
+    const group = groupOf(),
+      list = Object.keys(styles[group] || {}),
+      shown = moreStyles ? list : list.slice(0, 6);
+    if (list.includes(opts.method) && !shown.includes(opts.method)) shown[5] = opts.method;
+    for (const { b, method, group: g } of styleButtons) {
+      b.hidden = g !== group || !shown.includes(method);
+      b.setAttribute("aria-pressed", String(opts.method === method));
     }
+    $("moreStyles").textContent = moreStyles ? "Fewer styles" : list.length - 6 + " more styles";
+    $("moreStyles").setAttribute("aria-expanded", String(moreStyles));
+  }
+  const families = [...document.querySelectorAll("[data-look-family]")];
+  for (const b of families) b.onclick = () => safe(() => chooseFamily(b.dataset.lookFamily));
   function groupOf() {
     const s = opts.studio,
       o = s.optics;
     if (s.family !== "print") return s.family;
-    if (opts.riso.enabled && o.inkStage === "integrated") return "halftone";
-    return o.printGroup !== "auto"
-      ? o.printGroup
-      : [
-            "dots",
-            "ellipse",
-            "lines",
-            "crosshatch",
-            "diamonds",
-            "rings",
-            "weave",
-          ].includes(opts.method)
-        ? "halftone"
-        : "dither";
+    return o.printGroup !== "auto" ? o.printGroup : groupFor(opts.method);
   }
   function chooseFamily(id) {
     if (busy) return;
@@ -385,429 +170,40 @@
     sync();
     requestPrint();
   }
-  const primaryPrint = document.createElement("div");
-  primaryPrint.id = "lookPrintPrimary";
-  const primaryClassic = document.createElement("div"),
-    primaryInk = document.createElement("div");
-  for (const id of ["cell", "patternScale", "patternAngle"])
-    primaryClassic.append($(id).closest(".range") || $(id).closest("label"));
-  field(
-    primaryClassic,
-    "dotGain",
-    "Halftone ink spread",
-    "range",
-    [-50, 50, 1],
-  );
-  const firstAngle = $("benchInks").querySelector(
-    '[data-bench-ink="0"][data-property="angle"]',
-  );
-  firstAngle.closest("label").firstChild.textContent = "First ink angle";
-  primaryInk.append(
-    $("benchSpacing").closest("label"),
-    $("benchGain").closest("label"),
-    firstAngle.closest("label"),
-  );
-  primaryPrint.append(primaryClassic, primaryInk);
-  pages.treat.append(primaryPrint);
-  const allMethods = details(pages.treat, "All dither & pattern controls");
-  allMethods.id = "lookAllMethods";
-  allMethods.append(classic);
-  pages.treat.append(host);
-  host.querySelector("h3").hidden = true;
-  host.querySelector("p").hidden = true;
-  $("studioFamily").closest("label").hidden = true;
-  $("studioRecipe").closest("label").hidden = true;
-  const movingStudy = [...host.querySelectorAll("button")].find(
-    (b) => b.textContent === "Try a moving study",
-  );
-  if (movingStudy) {
-    movingStudy.textContent = "Load an editable moving study";
-    pages.treat.append(movingStudy);
-  }
-  const textureBox = details(
-    pages.treat,
-    "Additional texture · combine with any treatment",
-  );
-  textureBox.id = "lookTexture";
-  note(
-    textureBox,
-    "Texture is an optional extra pass, not a replacement for the base treatment. Enable Texture above; then choose shape, size and strength.",
-  );
-  for (const [k, label, type, extra] of [
-    [
-      "textureMethod",
-      "Texture shape",
-      "select",
-      [
-        ["dots", "Round dots"],
-        ["ellipses", "Elliptical dots"],
-        ["lines", "Lines"],
-        ["crosshatch", "Crosshatch"],
-        ["diamonds", "Diamonds"],
-        ["grain", "Grain"],
-      ],
-    ],
-    ["textureSize", "Texture size", "range", [2, 40, 1]],
-    ["textureAngle", "Angle", "range", [-180, 180, 1]],
-    ["textureStrength", "Ink strength", "range", [0, 1, 0.02]],
-    ["textureColour", "Texture ink", "color"],
-    [
-      "textureStage",
-      "Apply texture",
-      "select",
-      [
-        ["surface", "Over the treated image"],
-        ["source", "To the source before treatment"],
-      ],
-    ],
-  ])
-    field(textureBox, k, label, type, extra);
-  pages.treat.append($("studioWarp"));
-  const prep = details(pages.treat, "Prepare the source image");
-  prep.append($("brightness").closest("section"));
-  const resolution = $("width").closest("label");
-  resolution.classList.add("look-resolution");
-  resolution.firstChild.textContent = "Render ";
-  resolution.title =
-    "Longest rendered edge. Choose a smaller size while exploring; increase it for final export.";
-  const dockRow = document.createElement("div");
-  dockRow.className = "look-dock-row";
-  dockRow.append(effectsLink, resolution);
-  dock.append(dockRow);
-  // Colour is one destination; preserve existing palette and ink bindings.
-  const colourContext = document.createElement("div"),
-    colourHint = note(colourContext, "");
-  pages.colour.append(colourContext);
-  for (const id of [
-    "studio_screenColour",
-    "studio_charColour",
-    "studio_ink",
-    "studio_background",
-  ])
-    colourContext.append($(id).closest("label"));
-  for (const section of [
-    ...document.querySelector('[data-panel="ink"]').children,
-  ])
-    pages.colour.append(section);
-  const inkPosition = document.createElement("section");
-  inkPosition.innerHTML = "<h3>Overlapping printing inks</h3>";
-  pages.colour.append(inkPosition);
-  field(inkPosition, "inkStage", "Ink placement", "select", [
-    ["after", "Print over the current treatment"],
-    ["integrated", "Integrated layered print · its own screen"],
-  ]);
-  note(
-    inkPosition,
-    "Enable Layered inks above. Over treatment combines inks with dither, characters or RGB cells. Integrated print uses its own ink-screen treatment, so Treatment bypass also bypasses those inks. Use Over treatment for independent stages. Coverage plate kits are available for integrated printing.",
-  );
-  for (const section of [
-    ...document.querySelector('[data-panel="bench"]').children,
-  ])
-    pages.colour.append(section);
-  $("benchEnabled").closest("label").hidden = true;
-  $("benchBypass").hidden = true;
-  pages.colour.append($("studioMotion"));
-  // Light: keep the actual screen controls, not copies of them.
-  pages.light.innerHTML = "<h3>Light against quiet shadows</h3>";
-  note(
-    pages.light,
-    "Light can keep dark areas quiet while preserving coloured emitters. Visible cells and their halo have separate soft thresholds.",
-  );
-  const screenGlow = document.createElement("div");
-  screenGlow.id = "lookScreenGlow";
-  for (const id of ["studio_screenGlow", "studio_screenRadius"])
-    screenGlow.append($(id).closest("label"));
-  pages.light.append(screenGlow);
-  field(
-    pages.light,
-    "protectShadows",
-    "Protect shadows · screen cells & glow",
-    "checkbox",
-  );
-  for (const [k, label] of [
-    ["cellLow", "Cells · begin appearing"],
-    ["cellHigh", "Cells · fully visible"],
-    ["glowLow", "Glow · begin appearing"],
-    ["glowHigh", "Glow · full strength"],
-  ])
-    field(pages.light, k, label, "range", [
-      k.endsWith("Low") ? 0 : 0.02,
-      k.endsWith("Low") ? 0.98 : 1,
-      0.01,
-    ]);
-  field(
-    pages.light,
-    "halationEnabled",
-    "Add a soft highlight halo",
-    "checkbox",
-  );
-  field(pages.light, "halation", "Halo amount", "range", [0, 1, 0.02]);
-  const haloFine = details(pages.light, "Halo colour, radius & threshold");
-  field(haloFine, "halationRadius", "Halo radius", "range", [1, 20, 1]);
-  field(
-    haloFine,
-    "halationThreshold",
-    "Highlight threshold",
-    "range",
-    [0, 1, 0.01],
-  );
-  field(haloFine, "halationTint", "Halo tint", "color");
-  const scope = details(pages.light, "Where the whole look applies");
-  scope.id = "lookScope";
-  note(
-    scope,
-    "Choose source highlights, saturated colours, picked colours or a painted output area. Untreated areas keep the prepared source. This limits the complete look, including lens and finish.",
-  );
-  field(scope, "maskEnabled", "Limit effects to this selection", "checkbox");
-  field(scope, "target", "Target", "select", [
-    ["all", "Everything"],
-    ["highlights", "Source highlights"],
-    ["saturated", "Saturated source colours"],
-    ["picked", "Picked source colours"],
-    ["painted", "Painted output area"],
-  ]);
-  for (const [k, label] of [
-    ["targetLow", "Highlights · begin"],
-    ["targetHigh", "Highlights · full"],
-    ["satLow", "Saturation · begin"],
-    ["satHigh", "Saturation · full"],
-  ])
-    field(scope, k, label, "range", [
-      k.endsWith("Low") ? 0 : 0.02,
-      k.endsWith("Low") ? 0.98 : 1,
-      0.01,
-    ]);
-  field(scope, "tolerance", "Picked-colour tolerance", "range", [0, 1, 0.01]);
-  field(
-    scope,
-    "maskSoftness",
-    "Colour edge softness",
-    "range",
-    [0.01, 1, 0.01],
-  );
-  field(scope, "maskInvert", "Invert selection", "checkbox");
-  const picks = document.createElement("div");
-  picks.innerHTML =
-    '<div class="row"><input type="color" id="lookPickColour" value="#ec6197" aria-label="Selection colour"><button id="lookAddPick">Add colour</button><button id="lookPickOriginal">Pick from Original</button></div><div id="lookPicked" class="row"></div><button id="lookPaintMask">Paint / erase mask…</button><label class="check"><input type="checkbox" id="lookMaskPreview"> Show selection on Original · guide only</label>';
-  scope.append(picks);
-  pages.lens.innerHTML = "<h3>Lens & curved glass</h3>";
-  note(
-    pages.lens,
-    "Curve the source to keep its cells straight, or curve the finished screen so the marks bend with the glass. Enable Lens above when ready.",
-  );
-  for (const [k, label, type, extra] of [
-    [
-      "lensType",
-      "Lens style",
-      "select",
-      [
-        ["crt", "Subtle CRT glass"],
-        ["fisheye", "Fisheye"],
-        ["barrel", "Barrel"],
-        ["pincushion", "Pincushion"],
-      ],
-    ],
-    ["lensAmount", "Curvature", "range", [0, 1, 0.02]],
-    [
-      "lensStage",
-      "Lens position",
-      "select",
-      [
-        ["source", "Before treatment · straight cells"],
-        ["screen", "Finished screen · curved cells"],
-      ],
-    ],
-    ["lensAutoFrame", "Automatically fill the frame", "checkbox"],
-    ["lensZoom", "Framing zoom", "range", [0.5, 3, 0.02]],
-  ])
-    field(pages.lens, k, label, type, extra);
-  const lensFine = details(pages.lens, "Lens centre & edge handling");
-  field(lensFine, "lensX", "Centre · horizontal", "range", [0, 1, 0.01]);
-  field(lensFine, "lensY", "Centre · vertical", "range", [0, 1, 0.01]);
-  field(lensFine, "lensEdge", "Uncovered edges", "select", [
-    ["black", "Black"],
-    ["transparent", "Transparent"],
-    ["clamp", "Extend edge pixels"],
-    ["mirror", "Reflect image"],
-  ]);
-  pages.finish.innerHTML = "<h3>Scanlines & finishing</h3>";
-  note(
-    pages.finish,
-    "Each finish keeps its settings when bypassed. Enable Finish above to include these in the result.",
-  );
-  field(pages.finish, "scanEnabled", "Scanlines on", "checkbox");
-  for (const [k, label, type, extra] of [
-    [
-      "scanMode",
-      "Scanline style",
-      "select",
-      [
-        ["display", "Subtle display lines"],
-        ["crt", "CRT beam lines"],
-        ["bands", "Broad analogue bands"],
-      ],
-    ],
-    ["scanStrength", "Line strength", "range", [0, 1, 0.02]],
-    ["scanSpacing", "Spacing · output pixels", "range", [2, 32, 1]],
-    ["scanThickness", "Line thickness", "range", [0.03, 0.95, 0.01]],
-    ["scanSoftness", "Line softness", "range", [0, 1, 0.02]],
-    ["scanRoll", "Slow rolling movement", "checkbox"],
-    ["scanCycles", "Roll cycles per loop", "range", [1, 8, 1]],
-  ])
-    field(pages.finish, k, label, type, extra);
-  for (const [k, label, amount, max] of [
-    ["fringeEnabled", "Colour fringing", "fringe", 12],
-    ["vignetteEnabled", "Soft vignette", "vignette", 1],
-    ["trailsEnabled", "One-frame phosphor trail", "trails", 0.8],
-  ]) {
-    field(pages.finish, k, label, "checkbox");
-    field(pages.finish, amount, "Amount", "range", [
-      0,
-      max,
-      max === 12 ? 0.25 : 0.02,
-    ]);
-  }
-  field(
-    pages.finish,
-    "trailThreshold",
-    "Trail · highlight threshold",
-    "range",
-    [0, 1, 0.02],
-  );
-  note(
-    pages.finish,
-    "Trails use one exact previous rendered frame, including across the loop join. Seeking and export give the same result; they do not accumulate playback history.",
-  );
-  pages.finish.append($("studioSurface"));
-  $("studioSurface").querySelector("summary").textContent =
-    "Sharpening, ringing, grain & original scanlines";
-  const oldEffects = details(pages.finish, "Original before-print effects");
-  oldEffects.append($("rowSlip").closest("section"));
-  const oldFinish = $("studioFinishing");
-  if (oldFinish && !oldFinish.children.length) oldFinish.remove();
-  // Route old shortcuts to the same controls, rather than leaving duplicate panels.
-  const oldTab = showTab;
-  showTab = function (id) {
-    if (["print", "ink", "bench"].includes(id)) {
-      oldTab("print");
-      open(id === "print" ? current : "colour");
-    } else oldTab(id);
-  };
-  document.querySelector('[data-tab="print"]').textContent = "Look";
-  document.querySelector('[data-tab="ink"]').hidden = true;
-  document.querySelector('[data-tab="bench"]').hidden = true;
-  document.querySelector('[data-tab="play"]').textContent = "Explore";
-  document.querySelector(
-    '[data-tab="print"]',
-  ).parentElement.style.gridTemplateColumns = "repeat(4,minmax(0,1fr))";
-  $("lookCompare").onclick = () => {
-    $("viewMode").value =
-      $("viewMode").value === "original" ? "result" : "original";
-    drawOriginal(phase);
-    syncCompare();
-  };
-  $("method").addEventListener(
-    "change",
-    () => {
-      const group = [
-        "dots",
-        "ellipse",
-        "lines",
-        "crosshatch",
-        "diamonds",
-        "rings",
-        "weave",
-      ].includes($("method").value)
-        ? "halftone"
-        : "dither";
-      opts.studio.optics.printGroup = group;
-    },
-    true,
-  );
   const oldSync = sync;
   sync = function () {
     oldSync();
-    const o = opts.studio.optics,
-      group = groupOf();
-    for (const [key, label] of stageDefs) {
+    const o = opts.studio.optics;
+    for (const key of ["treatmentEnabled", "textureEnabled", "inks", "warpEnabled", "lightEnabled", "lensEnabled", "finishEnabled"])
       $("lookStage_" + key).checked = !!stageOn(key);
-      $("lookEdit_" + key).textContent =
-        label + " · " + (stageOn(key) ? "on" : "off");
-    }
-    for (const { key, input, value } of controls) {
-      if (document.activeElement !== input) {
-        if (input.type === "checkbox") input.checked = o[key];
-        else input.value = o[key];
-      }
-      if (value) value.value = String(o[key]);
-    }
-    for (const b of families.children)
-      b.setAttribute("aria-pressed", b.dataset.lookFamily === group);
-    for (const { b, method, group: g } of styleButtons) {
-      b.hidden = g !== group;
-      b.setAttribute(
-        "aria-pressed",
-        opts.riso.enabled && o.inkStage === "integrated"
-          ? opts.riso.screen === (method === "ellipse" ? "ellipses" : method)
-          : opts.method === method,
-      );
-    }
-    primaryPrint.hidden = opts.studio.family !== "print";
-    const integrated = opts.riso.enabled && o.inkStage === "integrated";
-    primaryClassic.hidden = integrated;
-    primaryInk.hidden = !integrated;
-    if (document.activeElement !== firstAngle)
-      firstAngle.value = opts.riso.inks[0].angle;
-    $("look_dotGain").closest("label").hidden = group !== "halftone";
-    allMethods.hidden =
-      opts.studio.family !== "print" ||
-      (opts.riso.enabled && o.inkStage === "integrated");
-    const paletteTreatment =
-      opts.studio.family === "print" ||
-      (opts.studio.family === "screen" &&
-        opts.studio.screenColour === "palette") ||
-      (opts.studio.family === "characters" &&
-        opts.studio.charColour === "palette");
-    $("studio_paletteMode").disabled =
-      integrated || opts.mapMode !== "off" || !paletteTreatment;
-    $("analyseClipPalette").disabled = integrated;
-    $("studio_gradientMid").closest("details").hidden =
-      integrated || opts.mapMode === "off";
-    for (const key of ["targetLow", "targetHigh"])
-      $("look_" + key).closest("label").hidden = o.target !== "highlights";
-    for (const key of ["satLow", "satHigh"])
-      $("look_" + key).closest("label").hidden = o.target !== "saturated";
-    for (const key of ["tolerance", "maskSoftness"])
-      $("look_" + key).closest("label").hidden = o.target !== "picked";
-    $("lookPickColour").parentElement.hidden = o.target !== "picked";
-    $("lookPicked").hidden = o.target !== "picked";
-    screenGlow.hidden = opts.studio.family !== "screen";
-    $("studio_screenColour").closest("label").hidden =
-      opts.studio.family !== "screen";
-    for (const id of ["studio_charColour", "studio_background"])
-      $(id).closest("label").hidden = opts.studio.family !== "characters";
-    $("studio_ink").closest("label").hidden =
-      opts.studio.family !== "characters" || opts.studio.charColour !== "mono";
-    colourHint.textContent =
-      opts.studio.family === "screen"
-        ? "Choose original image colours or map the screen cells to your palette. Layered inks can then print over the result."
-        : opts.studio.family === "characters"
-          ? "Choose one ink, original image colours or the shared palette for your characters. Background applies when source transparency is off."
-          : "The palette and gradient colour your treatment. Overlapping inks can add a further printed pass.";
-    $("look_protectShadows").disabled = opts.studio.family !== "screen";
-    for (const key of ["cellLow", "cellHigh", "glowLow", "glowHigh"])
-      $("look_" + key).closest("label").hidden =
-        opts.studio.family !== "screen";
-    $("lookPicked").replaceChildren();
-    for (const colour of o.picked) {
-      const b = document.createElement("button");
-      b.textContent = colour + " ×";
-      b.style.borderLeft = "8px solid " + colour;
-      b.onclick = () =>
-        applyOpt({ picked: o.picked.filter((c) => c !== colour) });
-      $("lookPicked").append(b);
-    }
-    open(current);
+    const group = groupOf();
+    for (const b of families) b.setAttribute("aria-pressed", String(b.dataset.lookFamily === group));
+    if (styles[group]) syncStyles();
+    $("lookPicked").replaceChildren(
+      ...o.picked.map((colour) => {
+        const b = document.createElement("button");
+        b.className = "swatch-tag";
+        b.style.setProperty("--c", colour);
+        b.textContent = colour + " ×";
+        b.title = "Remove " + colour;
+        b.onclick = () => applyOpt({ picked: opts.studio.optics.picked.filter((c) => c !== colour) });
+        return b;
+      }),
+    );
+  };
+  // Older names for parts of the look, still used by the suite and by tests.
+  const places = { treat: ["print"], colour: ["ink"], inks: ["ink", "inksCard"], light: ["fx", "fxLight"], lens: ["fx", "fxLens"], finish: ["fx", "fxFinish"], texture: ["fx", "fxTexture"], warp: ["fx", "studioWarp"] };
+  function open(id) {
+    const [tab, card] = places[id];
+    showTab(tab);
+    if (!card) return;
+    $(card).open = true;
+    $(card).scrollIntoView({ block: "nearest" });
+  }
+  const oldTab = showTab;
+  showTab = function (id) {
+    if (id === "bench") return open("inks");
+    oldTab(id);
   };
   let picking = false;
   $("lookAddPick").onclick = () => {
@@ -820,8 +216,8 @@
   $("lookPickOriginal").onclick = () => {
     picking = !picking;
     $("lookPickOriginal").textContent = picking
-      ? "Picking · click Original"
-      : "Pick from Original";
+      ? "Picking…"
+      : "Pick from picture";
     $("viewMode").value = "original";
     drawOriginal(phase);
     syncCompare();
@@ -856,14 +252,14 @@
           .join("");
       $("lookAddPick").click();
       picking = false;
-      $("lookPickOriginal").textContent = "Pick from Original";
+      $("lookPickOriginal").textContent = "Pick from picture";
     },
     true,
   );
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && picking) {
       picking = false;
-      $("lookPickOriginal").textContent = "Pick from Original";
+      $("lookPickOriginal").textContent = "Pick from picture";
     }
   });
   const baseOriginal = drawOriginal;
@@ -929,7 +325,7 @@
     const source = OImage(previewCanvas);
     dlg.className = "look-mask-dialog";
     dlg.innerHTML =
-      '<button class="close" aria-label="Cancel">×</button><h2>Paint the output selection</h2><p>Paint adds; Erase removes. The green guide is not exported. Apply makes one undo step.</p><div class="row"><label>Brush<select data-tool><option value="1">Paint</option><option value="-1">Erase</option></select></label><label>Size<input data-size type="range" min=".01" max=".3" step=".01" value=".08"></label><label>Softness<input data-soft type="range" min="0" max="1" step=".05" value=".5"></label></div><div class="look-mask-scroll"></div><div class="row"><button data-stroke-undo>Undo stroke</button><button data-clear>Clear mask</button><button data-apply class="primary">Apply mask</button><button data-cancel>Cancel</button></div>';
+      '<button class="close close-dialog" aria-label="Cancel">×</button><h2>Paint the area</h2><p>The look stays inside the green. The green itself is only a guide.</p><div class="row brush"><label>Brush<select data-tool><option value="1">Paint</option><option value="-1">Erase</option></select></label><label>Size<input data-size type="range" min=".01" max=".3" step=".01" value=".08"></label><label>Softness<input data-soft type="range" min="0" max="1" step=".05" value=".5"></label></div><div class="look-mask-scroll"></div><div class="row"><button data-stroke-undo>Undo stroke</button><button data-clear>Clear</button><button data-apply class="primary">Apply</button><button data-cancel>Cancel</button></div>';
     const canvas = makeCanvas(source.width, source.height),
       ctx = canvas.getContext("2d");
     const strokeHistory=[];
@@ -1015,181 +411,40 @@
     draw();
   }
   $("lookPaintMask").onclick = () => safe(paintDialog);
-  const recipes = {
-    colourOnly: {
-      family: "screen",
-      screenColumns: 96,
-      screenGlow: 0.3,
-      optics: {
-        lightEnabled: true,
-        protectShadows: true,
-        maskEnabled: true,
-        target: "saturated",
-        satLow: 0.12,
-        satHigh: 0.5,
-      },
-    },
-    quiet: {
-      family: "screen",
-      method: "bayer4",
-      screenColumns: 96,
-      screenGlow: 0.35,
-      optics: {
-        lightEnabled: true,
-        protectShadows: true,
-        cellLow: 0.04,
-        cellHigh: 0.22,
-        glowLow: 0.12,
-        glowHigh: 0.45,
-      },
-    },
-    glass: {
-      family: "screen",
-      screenMask: "slots",
-      screenGlow: 0.4,
-      optics: {
-        lensEnabled: true,
-        lensType: "crt",
-        lensAmount: 0.45,
-        lightEnabled: true,
-        protectShadows: true,
-        finishEnabled: true,
-        scanEnabled: true,
-        scanStrength: 0.16,
-      },
-    },
-    tape: {
-      family: "screen",
-      screenGlow: 0.15,
-      surface: true,
-      ringing: 0.18,
-      noise: 0.12,
-      optics: {
-        finishEnabled: true,
-        fringeEnabled: true,
-        fringe: 1.5,
-      },
-    },
-    bent: {
-      family: "screen",
-      screenGlow: 0.25,
-      optics: {
-        finishEnabled: true,
-        scanEnabled: true,
-        scanMode: "bands",
-        scanSpacing: 26,
-        scanStrength: 0.26,
-        scanRoll: true,
-        fringeEnabled: true,
-        fringe: 4,
-      },
-    },
-    wide: {
-      family: "print",
-      method: "bayer4",
-      optics: {
-        printGroup: "dither",
-        lensEnabled: true,
-        lensType: "fisheye",
-        lensAmount: 0.65,
-      },
-    },
-    poster: {
-      family: "print",
-      method: "dots",
-      cell: 2,
-      optics: { printGroup: "halftone" },
-    },
-    combined: {
-      family: "print",
-      method: "atkinson",
-      optics: {
-        printGroup: "dither",
-        textureEnabled: true,
-        textureMethod: "lines",
-        textureStrength: 0.3,
-        textureSize: 8,
-      },
-    },
-    terminal: {
-      family: "characters",
-      optics: {
-        finishEnabled: true,
-        scanEnabled: true,
-        scanStrength: 0.25,
-        scanSpacing: 3,
-      },
-    },
-  };
-  $("lookRecipe").onchange = () =>
-    safe(() => {
-      if (busy || !recipes[$("lookRecipe").value]) return;
-      const r = recipes[$("lookRecipe").value],
-        next = copy(opts);
-      next.riso.enabled = false;
-      next.method = r.method || next.method;
-      next.cell = r.cell || next.cell;
-      next.studio = {
-        ...DitherStudio.defaults,
-        ...Object.fromEntries(
-          Object.entries(r).filter(
-            ([k]) => !["method", "cell", "optics"].includes(k),
-          ),
-        ),
-        optics: {
-          ...O.defaults,
-          ...r.optics,
-          memory: copy(opts.studio.optics.memory),
-        },
-      };
-      opts = Dither.settings(next);
-      remember();
-      sync();
-      requestPrint();
-      $("lookRecipe").value = "";
-    });
-  async function thumbnails() {
-    const source = {
-      width: 96,
-      height: 64,
-      data: new Uint8ClampedArray(96 * 64 * 4),
-    };
-    for (let y = 0; y < 64; y++)
-      for (let x = 0; x < 96; x++) {
-        const i = (y * 96 + x) * 4,
-          v = Math.round(255 * (0.15 + (0.7 * x) / 96));
-        source.data.set([v, v, v, 255], i);
+  function start(id) {
+    if (busy) return;
+    pause();
+    closeInk();
+    opts = ditherLooks.make(id);
+    remember();
+    sync();
+    requestPrint();
+  }
+  // Every style drawn by the real engine on the same shaded ball.
+  async function thumbnails(only) {
+    const size = 320,
+      source = { width: size, height: size, data: new Uint8ClampedArray(size * size * 4) };
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const u = (x - 160) / 62,
+          v = (y - 156) / 62,
+          d = u * u + v * v,
+          light = d < 1 ? Math.max(0.03, (-0.5 * u - 0.55 * v + 0.67 * Math.sqrt(1 - d)) * 1.02) : 0.93 - 0.55 * Math.max(0, 1 - Math.hypot((x - 172) / 66, (y - 222) / 15)),
+          tone = Math.round(255 * light);
+        source.data.set([tone, tone, tone, 255], (y * size + x) * 4);
       }
     for (const { canvas, method } of styleButtons) {
-      const settings = Dither.settings({
-        width: 320,
-        method,
-        cell: 2,
-        palette: ["#223d4a", "#f9ecd1"],
-      });
-      const out = await callWorker({
-          type: "render",
-          source,
-          opts: settings,
-          phase: 0,
-          context: {},
-        }),
-        full = makeCanvas(1, 1);
+      if (only && method !== only) continue;
+      const settings = Dither.settings({ width: size, method, cell: method === "ascii" ? 6 : groupFor(method) === "halftone" ? 2 : 3, contrast: 0, palette: ["#14252b", "#ffecc4"], tile: opts.tile, chars: opts.chars }),
+        out = await callWorker({ type: "render", source, opts: settings, phase: 0, context: {} }),
+        full = makeCanvas(1, 1),
+        g = canvas.getContext("2d");
       paintOutput(full, out, 1);
-      const ctx = canvas.getContext("2d");
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(full, 0, 0, canvas.width, canvas.height);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(full, -76, -76);
     }
   }
-  window.JagoDitherLook = {
-    open,
-    apply: applyOpt,
-    chooseFamily,
-    groupOf,
-    paintDialog,
-    recipes,
-  };
-  sync();
-  open("treat");
+  window.JagoDitherLook = { open, apply: applyOpt, chooseFamily, groupOf, groupFor, stageOn, paintDialog, recipes: ditherLooks.effects, start, styleName: (m) => (styles.dither[m] || styles.halftone[m])[0], thumbnails };
   safe(thumbnails);
 })();

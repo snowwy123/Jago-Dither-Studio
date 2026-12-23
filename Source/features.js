@@ -13,39 +13,7 @@ Object.assign(methodHints, {
   scales: 'Offset curved marks, like overlapping fish scales.',
   sparkles: 'Cross-shaped marks that gather into little stars.',
   maze: 'Small blocks of horizontal and vertical lines that find their own way.',
-  custom: 'Your own repeating 4 × 4 threshold tile. Open Your little tile to edit it.'
-});
-Object.assign(recipes, {
-  picnic: {
-    method: 'diamonds',
-    cell: 2,
-    duet: 'lines',
-    duetBalance: 48,
-    duetSoftness: 40,
-    palette: inks.moss,
-    temporal: 'roll',
-    temporalAmount: 8
-  },
-  late: {
-    method: 'weave',
-    cell: 2,
-    mapMode: 'trio',
-    mapColours: ['#171d3c', '#bc5d90', '#ffda84'],
-    bloom: 35,
-    bloomRadius: 4,
-    temporal: 'boil',
-    temporalAmount: 5
-  },
-  signal: {
-    method: 'bayer8',
-    cell: 2,
-    palette: inks.blue,
-    rowSlip: 7,
-    rgbSplit: 6,
-    scanlines: 18,
-    effectSize: 10,
-    animateEffects: true
-  }
+  custom: 'Your own repeating 4 × 4 threshold tile. Paint it below.'
 });
 function reverseInks() {
   closeInk();
@@ -55,23 +23,23 @@ function reverseInks() {
   requestPrint();
 }
 function syncEffects() {
-  $('swapInks').textContent = opts.reverseInks ? 'Inks reversed · undo' : 'Reverse inks';
+  const integrated = opts.riso.enabled && opts.studio.optics.inkStage === 'integrated',
+    s = opts.studio,
+    unused =
+      opts.mapMode !== 'off'
+        ? 'Colour by tone is choosing the colours. Your inks are kept.'
+        : integrated && s.family === 'print'
+          ? 'Layered inks are printing instead. These are kept.'
+          : (s.family === 'screen' && s.screenColour === 'source') || (s.family === 'characters' && s.charColour !== 'palette')
+            ? 'Not used at the moment. Choose the inks option above to print with them.'
+            : '';
+  $('paletteNote').textContent = unused;
   $('swapInks').setAttribute('aria-pressed', String(opts.reverseInks));
-  $('diffusionControls').hidden = !Dither.diffusionMethods.includes(opts.method);
-  $('tileControls').hidden = opts.method !== 'custom' && opts.duet !== 'custom';
-  const ordered = Dither.patternMethods.includes(opts.method) || opts.duet !== 'off';
-  for (const id of ['patternX', 'patternY', 'patternScale', 'patternAngle'])
-    $(id).disabled = !ordered;
-  $('mapFields').hidden = opts.mapMode === 'off';
-  $('mapMiddle').hidden = opts.mapMode === 'duo';
+  $('paletteList').classList.toggle('unused', !!unused);
+  $('paletteList').inert = opts.mapMode !== 'off' || (integrated && s.family === 'print');
+  $('extractPalette').disabled = $('paletteList').inert;
   for (let i = 0; i < 3; i++) $('map' + i).value = opts.mapColours[i];
-  $('mapPreview').style.background =
-    'linear-gradient(to right,' + Dither.inkColours(opts).join(',') + ')';
-  $('paletteList').classList.toggle('inactive-inks', opts.mapMode !== 'off');
-  $('paletteList').inert = opts.mapMode !== 'off';
-  $('palettePreset').disabled = opts.mapMode !== 'off';
-  $('extractPalette').disabled = opts.mapMode !== 'off';
-  $('addInk').disabled = opts.mapMode !== 'off' || opts.palette.length >= 8;
+  $('mapPreview').style.background = 'linear-gradient(to right,' + Dither.inkColours(opts).join(',') + ')';
   const focused = document.activeElement?.dataset.tile;
   $('tileEditor').replaceChildren();
   opts.tile.forEach((v, i) => {
@@ -93,7 +61,7 @@ function syncEffects() {
         '. Paint selected value.'
     );
     b.onclick = () => {
-      opts.tile[i] = +$('tileBrush').value;
+      opts.tile[i] = Math.max(1, Math.min(16, Math.round(+$('tileBrush').value) || 1)) - 1;
       remember();
       sync();
       requestPrint();
@@ -163,18 +131,19 @@ function separateInkCanvases(canvas, s) {
   });
 }
 function handleKeys(e) {
+  if (busy && e.key === 'Escape') cancelled = true;
   if (busy || e.defaultPrevented || document.querySelector('dialog:modal')) return;
   const key = e.key.toLowerCase(),
     cmd = e.ctrlKey || e.metaKey;
-  const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable;
+  const typing = (/SELECT|TEXTAREA/.test(e.target.tagName) || e.target.matches?.('input:not([type=checkbox],[type=color])') || e.target.isContentEditable);
+  if (e.code === 'Space' && e.target.closest?.('button,summary,input')) return;
   if (cmd && key === 's') {
     e.preventDefault();
     safe(saveProject);
     return;
   }
   if (typing || e.altKey || e.target.id === 'splitLine') return;
-  const inLayers =
-    document.querySelector('[data-tab="layers"]').getAttribute('aria-selected') === 'true';
+  const inLayers = task === 'layers';
   let action;
   if (cmd) {
     if (key === 'o') action = () => $('projectFile').click();
@@ -186,7 +155,7 @@ function handleKeys(e) {
     if (e.code === 'Space') action = togglePlay;
     if (key === '?') action = () => $('helpDialog').showModal();
     if (['1', '2', '3', '4', '5', '6'].includes(key))
-      action = () => showTab(['print', 'ink', 'move', 'layers', 'play', 'bench'][+key - 1]);
+      action = () => showTab(['print', 'ink', 'fx', 'move', 'play', 'layers'][+key - 1]);
     if (key === 'b')
       action = () => {
         $('viewMode').value = $('viewMode').value === 'split' ? 'result' : 'split';
@@ -236,7 +205,6 @@ function handleKeys(e) {
   }
 }
 $('addGradient').onclick = addGradient;
-$('themeHelp').onclick = () => JagoSuiteHelp.openPreferences();
 for (const el of document.querySelectorAll('[data-map]')) {
   el.oninput = () => {
     opts.mapColours[+el.dataset.map] = el.value;

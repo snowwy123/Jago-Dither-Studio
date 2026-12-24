@@ -221,7 +221,7 @@ safe(async () => {
   opts.method = 'atkinson';
   opts.cell = 2;
   opts.contrast = 0;
-  await loadStudy('morning', false);
+  await loadStudy('coffee', false);
   remember();
   markSaved();
   window.appReady = true;

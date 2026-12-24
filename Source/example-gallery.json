@@ -7,6 +7,13 @@
     "description": "Three overlapping inks in big dots, a little out of line, over a scene from 3D Workshop."
   },
   {
+    "id": "morning-coffee",
+    "name": "Morning coffee",
+    "study": "coffee",
+    "group": "From 3D Workshop",
+    "description": "Curling steam and a low sun, built in 3D Workshop. Keeps your current look."
+  },
+  {
     "id": "one-ink-bottle",
     "name": "One-ink bottle",
     "file": "Examples/Studio-pictures/one-ink-bottle.jagodither",

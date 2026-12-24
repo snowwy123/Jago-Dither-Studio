@@ -13,10 +13,9 @@ const starter = JSON.parse(read("starter-art.json")),
   starterRefs = new Map();
 const keyOf = (value) =>
   crypto.createHash("sha256").update(value).digest("hex");
-for (const [study, art] of Object.entries(starter))
-  art.frames.forEach((png, frame) =>
-    starterRefs.set(keyOf(png), { study, frame }),
-  );
+// Examples that hold a starter drawing point at it instead of carrying a second copy.
+for (const [key, [study, frame]] of Object.entries(JSON.parse(read("starter-refs.json"))))
+  starterRefs.set(key, { study, frame });
 const pack = (value) =>
   zlib
     .gzipSync(Buffer.from(JSON.stringify(value)), { level: 9 })

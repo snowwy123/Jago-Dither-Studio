@@ -30,7 +30,7 @@
       doc.assets[id] =
         typeof value === "string"
           ? value
-          : starterArt[value.study].frames[value.frame];
+          : await starterFrame(value.study, value.frame);
     }
     return doc;
   }

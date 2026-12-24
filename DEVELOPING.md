@@ -41,3 +41,5 @@ Every control is written in `shell.html`. `data-set="path"` binds a setting in `
 ## Tone, noise and the press
 
 `tone-engine.js` is shared by every print family: the tone curve (a table built from two to ten points), the 64 × 64 blue noise tile (made once by void and cluster) and the winding path behind Wandering. `tone-ui.js` draws the curve and the painted tile, which may hold 16 or 64 steps. The full colour press is a layered-ink recipe with a fourth ink and `separation: 'press'`; every other recipe keeps three inks. Run `node --test Source/Tests/tone.test.cjs` and `node Source/Tests/browser-tone.cjs`.
+
+Letters have a weight and a tint behind them (`studio.letterWeight`, `studio.letterTint`, `asciiWeight`, `asciiTint`). All default to 0, which draws letters exactly as 1.14 did, so saved projects do not change; the looks and the style pickers switch them on.

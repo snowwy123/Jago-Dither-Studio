@@ -8,7 +8,7 @@ const ditherLooks = (() => {
     news: { method: 'floyd', cell: 2, contrast: 25, palette: inks.mono, motion: 'none' },
     green: { method: 'bayer4', cell: 4, palette: inks.moss, motion: 'crawl', amount: 8 },
     sea: { method: 'bayer8', cell: 3, palette: inks.sunset, motion: 'ripple', amount: 10 },
-    type: { method: 'ascii', cell: 8, palette: inks.blue, motion: 'breathe', amount: 10 },
+    type: { method: 'ascii', cell: 8, contrast: 20, asciiStretch: true, asciiWeight: 70, asciiTint: 45, palette: inks.blue, motion: 'breathe', amount: 10 },
     picnic: { method: 'diamonds', cell: 2, duet: 'lines', duetBalance: 48, duetSoftness: 40, palette: inks.moss, temporal: 'roll', temporalAmount: 8 },
     late: { method: 'weave', cell: 2, mapMode: 'trio', mapColours: ['#171d3c', '#bc5d90', '#ffda84'], bloom: 35, bloomRadius: 4, temporal: 'boil', temporalAmount: 5 },
     signal: { method: 'bayer8', cell: 2, palette: inks.blue, rowSlip: 7, rgbSplit: 6, scanlines: 18, effectSize: 10, animateEffects: true }
@@ -23,16 +23,16 @@ const ditherLooks = (() => {
     wide: { family: 'print', method: 'bayer4', optics: { printGroup: 'dither', lensEnabled: true, lensType: 'fisheye', lensAmount: 0.65 } },
     poster: { family: 'print', method: 'dots', cell: 2, optics: { printGroup: 'halftone' } },
     combined: { family: 'print', method: 'atkinson', optics: { printGroup: 'dither', textureEnabled: true, textureMethod: 'lines', textureStrength: 0.3, textureSize: 8 } },
-    terminal: { family: 'characters', optics: { finishEnabled: true, scanEnabled: true, scanStrength: 0.25, scanSpacing: 3 } }
+    terminal: { family: 'characters', glyphScale: 1, letterWeight: 0.6, letterTint: 0.16, optics: { finishEnabled: true, scanEnabled: true, scanStrength: 0.25, scanSpacing: 3 } }
   };
   // Clean treatments, reset to their own defaults.
   const screen = (screenMask, screenColumns, screenGlow, screenGap, scan) => ({ family: 'screen', screenColumns, screenMask, screenGlow, screenGap, scan }),
-    letters = (charColour, charPolarity, ink, background, charset) => ({ family: 'characters', columns: 70, charColour, charPolarity, ink, background, charset }),
+    letters = (charColour, charPolarity, ink, background, charset) => ({ family: 'characters', columns: 70, glyphScale: 1, letterWeight: 0.7, letterTint: 0.4, charColour, charPolarity, ink, background, charset }),
     treatments = {
       clean: screen('rgb', 80, 0.12, 0.18, 0),
       crt: screen('rgb', 65, 0.5, 0.3, 0.2),
       slots: screen('slots', 65, 0.5, 0.3, 0),
-      terminal: letters('mono', 'light', '#bceba1', '#07131e', ' .:-=+*#%@'),
+      terminal: { ...letters('mono', 'light', '#bceba1', '#07131e', ' .:-=+*#%@'), letterWeight: 0.6, letterTint: 0.16 },
       type: letters('mono', 'dark', '#243342', '#faf2de', ' .,:;+=*#%@'),
       colour: letters('source', 'light', '#bceba1', '#07131e', ' .:-=+*#%@'),
       ink: {}

@@ -48,19 +48,27 @@
     ];
     if (marks.length > 256)
       throw Error("Use at most 256 different edited character marks.");
-    const key = marks.join("\u0001");
+    const weight = settings.studio.family === "characters" ? settings.studio.letterWeight : settings.asciiWeight / 100,
+      key = weight + "\u0002" + marks.join("\u0001");
     if (atlasCache.has(key)) return atlasCache.get(key);
-    await document.fonts.load("28px JagoPlex");
+    const font = Math.round(28 + 12 * weight) + "px JagoPlex";
+    await document.fonts.load(font);
     const canvas = makeCanvas(24, 40),
       ctx = canvas.getContext("2d", { willReadFrequently: true }),
       glyphs = {};
     for (const ch of marks) {
       ctx.clearRect(0, 0, 24, 40);
       ctx.fillStyle = "#fff";
-      ctx.font = "28px JagoPlex";
+      ctx.font = font;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(ch, 12, 20);
+      if (weight) {
+        ctx.strokeStyle = "#fff";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3.2 * weight;
+        ctx.strokeText(ch, 12, 20);
+      }
       const pixels = ctx.getImageData(0, 0, 24, 40).data,
         mask = new Uint8Array(960);
       let sum = 0;

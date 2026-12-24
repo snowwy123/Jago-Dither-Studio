@@ -320,6 +320,8 @@
     range("Print", "Screen brightness", "studio.screenGain", 0.5, 6, 0.1);
     range("Print", "Columns", "studio.columns", 12, 160, 1);
     range("Print", "Letter size", "studio.glyphScale", 0.4, 1.4, 0.02);
+    range("Print", "Letter weight", "studio.letterWeight", 0, 1, 0.05);
+    range("Print", "Tint behind letters", "studio.letterTint", 0, 1, 0.05);
     control("Print", "Characters", "studio.charset", "text");
     range("Colour", "Brightness", "brightness", -100, 100, 1);
     range("Colour", "Contrast", "contrast", -90, 100, 1);
@@ -464,6 +466,7 @@
             : path === "studio.charset" ||
                 path === "studio.columns" ||
                 path === "studio.glyphScale" ||
+                path.startsWith("studio.letter") ||
                 [
                   "studio.charColour",
                   "studio.ink",

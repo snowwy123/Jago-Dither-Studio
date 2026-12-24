@@ -68,6 +68,8 @@
     fps: 12,
     chars: ' .:-=+*#%@',
     asciiStretch: false,
+    asciiWeight: 0,
+    asciiTint: 0,
     patternScale: 1,
     patternAngle: 0,
     edge: 0,
@@ -133,6 +135,8 @@
     solarize: [0, 100],
     bloom: [0, 100],
     bloomRadius: [1, 12],
+    asciiWeight: [0, 100],
+    asciiTint: [0, 100],
     seed: [0, 65535]
   };
   function settings(value) {
@@ -563,7 +567,8 @@
       if (high - low > 1) { asciiLow = low; asciiHigh = high; }
     }
     const out = new Uint8ClampedArray(w * h * 4),
-      glyphs = s.method === 'ascii' ? [] : null;
+      glyphs = s.method === 'ascii' ? [] : null,
+      tints = glyphs && s.asciiTint ? new Float32Array(w * h) : null;
     const nearest = (r, g, b) => {
       let best = 0,
         distance = Infinity;
@@ -709,6 +714,7 @@
         if (glyphs) {
           const tone = clamp((luma(value) - asciiLow) / (asciiHigh - asciiLow), 0, 1);
           glyphs[i] = chars[Math.round((1 - tone) * (chars.length - 1))];
+          if (tints) tints[i] = ((1 - tone) * s.asciiTint) / 100;
           out.set(
             [...(s.reverseInks ? sorted.at(-1) : sorted[0]), s.transparent ? alpha[i] : 255],
             i * 4
@@ -760,6 +766,7 @@
       outputWidth: ow,
       outputHeight: oh,
       glyphs,
+      ...(glyphs && (s.asciiWeight || tints) ? { letterWeight: s.asciiWeight / 100, tints } : {}),
       background: s.reverseInks ? sorted[0] : sorted.at(-1),
       transparent: s.transparent
     };

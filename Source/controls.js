@@ -21,6 +21,9 @@
     if (path.startsWith('studio.optics.')) return JagoDitherLook.apply({ [rest[1]]: value }, record);
     if (area === 'studio') return JagoDitherStudio.set({ [rest[0]]: value }, record);
     const next = { ...opts, [path]: value };
+    // Letters start bold enough to read; older projects keep the weight they were saved with.
+    if (path === 'method' && value === 'ascii' && opts.method !== 'ascii' && !opts.asciiWeight && !opts.asciiTint)
+      Object.assign(next, { asciiWeight: 70, asciiTint: 45 });
     if (path === 'method')
       next.studio = {
         ...opts.studio,

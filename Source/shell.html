@@ -128,6 +128,8 @@
       <label data-for="halftone">Ink spread<input id="look_dotGain" data-set="studio.optics.dotGain" type="number" min="-50" max="50"></label>
       <div data-for="ascii">
         <label class="tall">Characters, light to dark<input id="chars" data-set="chars" maxlength="32" spellcheck="false" title="2 to 16 characters, lightest first"></label>
+        <label data-unit="%">Letter weight<input id="asciiWeight" data-set="asciiWeight" type="number" min="0" max="100" step="5"></label>
+        <label data-unit="%">Tint behind letters<input id="asciiTint" data-set="asciiTint" type="number" min="0" max="100" step="5"></label>
         <label class="check"><input id="asciiStretch" data-set="asciiStretch" type="checkbox">Use every character</label>
       </div>
       <div data-for="tile" id="tileControls">
@@ -170,6 +172,8 @@
   <div data-for="characters">
     <label>Columns<input id="studio_columns" data-set="studio.columns" type="number" min="12" max="160"></label>
     <label data-unit="%">Letter size<input id="studio_glyphScale" data-set="studio.glyphScale" data-scale="100" type="number" min="40" max="140" step="2"></label>
+    <label data-unit="%">Letter weight<input id="studio_letterWeight" data-set="studio.letterWeight" data-scale="100" type="number" min="0" max="100" step="5"></label>
+    <label data-unit="%">Tint behind letters<input id="studio_letterTint" data-set="studio.letterTint" data-scale="100" type="number" min="0" max="100" step="5"></label>
     <label class="tall">Characters, sparse to dense<input id="studio_charset" data-set="studio.charset" type="text" spellcheck="false"></label>
     <select id="studio_charPolarity" data-set="studio.charPolarity" data-seg aria-label="Letter brightness"><option value="light">Light on dark</option><option value="dark">Dark on light</option></select>
     <div class="acts"><button id="editCharacterGrid" class="btn">Edit letters…</button><button id="clearCharacterCells" class="btn">Clear edits</button></div>

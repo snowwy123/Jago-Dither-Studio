@@ -371,14 +371,29 @@ function paintOutput(canvas, out, scale, t = null) {
     }
     const cw = canvas.width / out.width,
       ch = canvas.height / out.height;
-    g.font = 'bold ' + ch * 0.88 + 'px "Courier New", monospace';
+    const weight = out.letterWeight || 0;
+    g.font = 'bold ' + ch * (0.88 + 0.22 * weight) + 'px "Courier New", monospace';
+    g.lineWidth = ch * 0.09 * weight;
+    g.lineJoin = 'round';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (let y = 0; y < out.height; y++)
       for (let x = 0; x < out.width; x++) {
         const i = y * out.width + x;
         g.fillStyle = `rgba(${out.data[i * 4]},${out.data[i * 4 + 1]},${out.data[i * 4 + 2]},${out.data[i * 4 + 3] / 255})`;
-        if(out.protectedCells?.[i])g.fillRect(x*cw,y*ch,cw,ch);else g.fillText(out.glyphs[i], (x + 0.5) * cw, (y + 0.5) * ch, cw);
+        if(out.protectedCells?.[i])g.fillRect(x*cw,y*ch,cw,ch);else {
+          if (out.tints?.[i]) {
+            const left = Math.round(x * cw), top = Math.round(y * ch);
+            g.globalAlpha = out.tints[i];
+            g.fillRect(left, top, Math.round((x + 1) * cw) - left, Math.round((y + 1) * ch) - top);
+            g.globalAlpha = 1;
+          }
+          g.fillText(out.glyphs[i], (x + 0.5) * cw, (y + 0.5) * ch, cw);
+          if (weight) {
+            g.strokeStyle = g.fillStyle;
+            g.strokeText(out.glyphs[i], (x + 0.5) * cw, (y + 0.5) * ch, cw);
+          }
+        }
       }
   } else {
     const small = document.createElement('canvas');

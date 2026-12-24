@@ -38,6 +38,8 @@
     density: true,
     charPolarity: "light",
     glyphScale: 0.9,
+    letterWeight: 0,
+    letterTint: 0,
     charColour: "mono",
     ink: "#d7ecc0",
     background: "#07131e",
@@ -66,6 +68,8 @@
     columns: [12, 160],
     cellAspect: [0.8, 2.5],
     glyphScale: [0.4, 1.4],
+    letterWeight: [0, 1],
+    letterTint: [0, 1],
     sharpen: [0, 2],
     ringing: [0, 1],
     scan: [0, 1],
@@ -642,6 +646,27 @@
         );
     return out;
   }
+  // How much of one output pixel a letter covers. Heavier letters are averaged over the
+  // whole pixel so thin strokes keep their tone; the original look samples one point.
+  function letterCover(atlas, glyph, u, v, du, dv, smooth) {
+    if (!glyph) return 0;
+    if (!smooth)
+      return u >= 0 && u < 1 && v >= 0 && v < 1
+        ? glyph.mask[
+            Math.floor(v * atlas.height) * atlas.width +
+              Math.floor(u * atlas.width)
+          ] / 255
+        : 0;
+    let sum = 0;
+    for (let b = 0; b < 3; b++)
+      for (let a = 0; a < 3; a++) {
+        const x = Math.floor((u + (a - 1) * du / 3) * atlas.width),
+          y = Math.floor((v + (b - 1) * dv / 3) * atlas.height);
+        if (x >= 0 && y >= 0 && x < atlas.width && y < atlas.height)
+          sum += glyph.mask[y * atlas.width + x];
+      }
+    return sum / 2295;
+  }
   function characters(source, opts, atlas) {
     const s = opts.studio,
       columns = Math.round(s.columns),
@@ -659,6 +684,8 @@
     const glyphs = [],
       colours = [],
       alphas = [],
+      tints = [],
+      smooth = s.letterWeight > 0 || s.letterTint > 0,
       overrides = new Map(
         s.overrides
           .filter((c) => c.x < columns && c.y < cells.rows)
@@ -678,6 +705,7 @@
               )
             ].ch;
         glyphs.push(overrides.get(index) ?? glyph);
+        tints.push(s.letterTint * (s.charPolarity === "light" ? tone : 1 - tone));
         colours.push(
           s.charColour === "source"
             ? c
@@ -695,13 +723,11 @@
           glyph = atlas?.glyphs[glyphs[index]],
           u = (((x / cells.cw) % 1) - 0.5) / s.glyphScale + 0.5,
           v = (((y / cells.ch) % 1) - 0.5) / s.glyphScale + 0.5;
-        let coverage = 0;
-        if (u >= 0 && u < 1 && v >= 0 && v < 1 && glyph)
-          coverage =
-            glyph.mask[
-              Math.floor(v * atlas.height) * atlas.width +
-                Math.floor(u * atlas.width)
-            ] / 255;
+        let coverage = letterCover(
+          atlas, glyph, u, v,
+          1 / (cells.cw * s.glyphScale), 1 / (cells.ch * s.glyphScale), smooth,
+        );
+        coverage += (1 - coverage) * tints[index];
         const i = (y * source.width + x) * 4;
         for (let k = 0; k < 3; k++)
           out.data[i + k] = opts.transparent
@@ -779,12 +805,11 @@
         const glyph = atlas?.glyphs[out.glyphs[sy * out.width + sx]],
           u = ((x / img.width) * out.width) % 1,
           v = ((y / img.height) * out.height) % 1,
-          a = glyph
-            ? glyph.mask[
-                Math.floor(v * atlas.height) * atlas.width +
-                  Math.floor(u * atlas.width)
-              ] / 255
-            : 0;
+          letter = letterCover(
+            atlas, glyph, u, v,
+            out.width / img.width, out.height / img.height, Boolean(out.letterWeight || out.tints),
+          ),
+          a = letter + (1 - letter) * (out.tints?.[sy * out.width + sx] || 0);
         for (let k = 0; k < 3; k++)
           img.data[i + k] = out.transparent
             ? out.data[j + k]

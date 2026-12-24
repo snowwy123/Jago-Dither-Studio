@@ -168,6 +168,8 @@
       next.studio.family = "print";
       o.printGroup = id;
     } else next.studio.family = id;
+    if (id === "characters" && previous !== id && !next.studio.letterWeight && !next.studio.letterTint)
+      Object.assign(next.studio, { letterWeight: 0.7, letterTint: 0.4, glyphScale: 1 });
     if (opts.riso.enabled) o.inkStage = "after";
     opts = Dither.settings(next);
     remember();
@@ -439,7 +441,7 @@
       }
     for (const { canvas, method } of styleButtons) {
       if (only && method !== only) continue;
-      const settings = Dither.settings({ width: size, method, cell: method === "ascii" ? 6 : groupFor(method) === "halftone" ? 2 : 3, contrast: 0, palette: ["#14252b", "#ffecc4"], tile: opts.tile, chars: opts.chars }),
+      const settings = Dither.settings({ width: size, method, cell: method === "ascii" ? 6 : groupFor(method) === "halftone" ? 2 : 3, contrast: 0, palette: ["#14252b", "#ffecc4"], tile: opts.tile, chars: opts.chars, asciiWeight: 70, asciiTint: 45 }),
         out = await callWorker({ type: "render", source, opts: settings, phase: 0, context: {} }),
         full = makeCanvas(1, 1),
         g = canvas.getContext("2d");

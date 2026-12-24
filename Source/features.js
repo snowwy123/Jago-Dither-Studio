@@ -16,6 +16,13 @@ Object.assign(methodHints, {
   bluenoise: 'Dots kept evenly apart at every tone. Smooth like film, with no grid and no worms.',
   hilbert: 'Tone travels along one winding path that folds through the whole picture.',
   fan: 'Pushes tone forward and trails it behind, for clean, quiet highlights.',
+  dotdiffusion: 'Error gathered into tight little dots, between a halftone and a scatter. Survives photocopying well.',
+  stipple: 'Loose round dots, like a patient pen. No two sit in the same grid.',
+  spiral: 'One line wound out from the middle, thick in the darks and thin in the lights.',
+  waves: 'Rolling engraved lines that swell with the tone.',
+  hexagons: 'Honeycomb dots, packed as tightly as dots can be.',
+  crackle: 'Fine cracks that spread through the darks, like old glaze.',
+  scanlines: 'Flat rows, like an old monitor.',
   custom: 'Your own repeating tile. Paint it below.'
 });
 function reverseInks() {

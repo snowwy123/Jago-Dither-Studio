@@ -6,6 +6,13 @@
   const Tone = typeof module !== 'undefined' ? require('./tone-engine.js') : root.JagoTone;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const methods = [
+    'dotdiffusion',
+    'stipple',
+    'spiral',
+    'waves',
+    'hexagons',
+    'crackle',
+    'scanlines',
     'bluenoise',
     'hilbert',
     'fan',
@@ -223,6 +230,12 @@
     return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
   }
   const patternMethods = [
+    'stipple',
+    'spiral',
+    'waves',
+    'hexagons',
+    'crackle',
+    'scanlines',
     'bluenoise',
     'bayer2',
     'bayer4',
@@ -244,6 +257,19 @@
     'custom'
   ];
   const diffusionMethods = ['floyd', 'atkinson', 'burkes', 'sierra', 'jjn', 'stucki', 'sierra3', 'fan'];
+  // Knuth's order for dot diffusion: every error lands on a neighbour that has not printed yet.
+  const dotOrder = [34,48,40,32,29,15,23,31,42,58,56,53,21,5,7,10,50,62,61,45,13,1,2,18,38,46,54,37,25,17,9,26,28,14,22,30,35,49,41,33,20,4,6,11,43,59,57,52,12,0,3,19,51,63,60,44,24,16,8,27,39,47,55,36];
+  // Nearest and second nearest of a set of loosely scattered points.
+  function scattered(x, y, size, seed) {
+    const gx = Math.floor(x / size), gy = Math.floor(y / size);
+    let near = 1e9, next = 1e9;
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const px = (gx + i + 0.18 + 0.64 * noise(gx + i, gy + j, seed)) * size, py = (gy + j + 0.18 + 0.64 * noise(gx + i, gy + j, seed + 71)) * size, d = Math.hypot(x + 0.5 - px, y + 0.5 - py);
+        if (d < near) { next = near; near = d; } else if (d < next) next = d;
+      }
+    return [near, next];
+  }
   const mod = (v, n) => ((v % n) + n) % n;
   function inkColours(s) {
     return s.mapMode === 'off'
@@ -260,6 +286,24 @@
     switch (method) {
       case 'bluenoise':
         return Tone.blueNoise()[(y & 63) * 64 + (x & 63)];
+      case 'stipple':
+        return clamp((scattered(x, y, 5, s.seed)[0] / 3.4) ** 2, 0, 1);
+      case 'crackle': {
+        const [near, next] = scattered(x, y, 13, s.seed);
+        return 1 - clamp(((next - near) / 9) ** 0.7, 0, 1);
+      }
+      case 'spiral': {
+        const dx = x - (s.centre?.[0] ?? 0), dy = y - (s.centre?.[1] ?? 0), v = mod(Math.hypot(dx, dy) / 6 - Math.atan2(dy, dx) / (Math.PI * 2), 1);
+        return Math.abs(v - 0.5) * 2;
+      }
+      case 'waves':
+        return Math.abs(mod(y + 2.6 * Math.sin((x * Math.PI * 2) / 26), 6) / 6 - 0.5) * 2;
+      case 'scanlines':
+        return [0.125, 0.625, 0.875, 0.375][mod(y, 4)];
+      case 'hexagons': {
+        const row = Math.floor(y / 6), a = [mod(x + (mod(row, 2) ? 3.5 : 0), 7) - 3.5 + 0.5, mod(y, 6) - 3 + 0.5], b = [mod(x + (mod(row, 2) ? 0 : 3.5), 7) - 3.5 + 0.5, a[1] > 0 ? a[1] - 6 : a[1] + 6], hex = ([u, v]) => Math.max(Math.abs(u), Math.abs(u) * 0.5 + Math.abs(v) * 0.87);
+        return clamp((Math.min(hex(a), hex(b)) / 3.7) ** 1.6, 0, 1);
+      }
       case 'grain':
         return noise(x, y, s.seed);
       case 'ellipse': return clamp(u*u*.9+v*v*3,0,1);
@@ -627,6 +671,8 @@
       share = Array.from({ length: 16 }, (_, k) => 16 ** (-k / 15)),
       total = share.reduce((a, b) => a + b, 0);
     let tail = 0;
+    const dots = s.method === 'dotdiffusion', order = (x, y) => dotOrder[(y & 7) * 8 + (x & 7)];
+    if (s.method === 'spiral' || s.duet === 'spiral') s.centre = [((w / 2) * cosine - (h / 2) * sine) / s.patternScale + s.patternX, ((w / 2) * sine + (h / 2) * cosine) / s.patternScale + s.patternY];
     const print = (x, y, dir) => {
         const i = y * w + x;
         const px = Math.floor((x * cosine - y * sine) / s.patternScale + s.patternX);
@@ -668,6 +714,20 @@
             i * 4
           );
         }
+        if (dots && (!s.transparent || alpha[i] > 0)) {
+          const rank = order(x, y), later = [];
+          let sum = 0;
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx, yy = y + dy;
+              if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= w || yy >= h || order(xx, yy) < rank) continue;
+              const weight = dx && dy ? 1 : 2;
+              later.push([yy * w + xx, weight]);
+              sum += weight;
+            }
+          for (const [j, weight] of later)
+            for (let c = 0; c < 3; c++) samples[j * 3 + c] += ((((value[c] - color[c]) * weight) / sum) * s.strength) / 100;
+        }
         if (diffusion && (!s.transparent || alpha[i] > 0)) {
           for (const [dx, dy, weight] of taps) {
             const xx = x + dx * dir * s.diffusionReach,
@@ -680,7 +740,11 @@
           }
         }
     };
-    if (winding) Tone.wander(w, h, (x, y) => print(x, y, 1));
+    if (dots) {
+      const places = Array(64);
+      dotOrder.forEach((rank, k) => (places[rank] = [k & 7, k >> 3]));
+      for (const [ox, oy] of places) for (let y = oy; y < h; y += 8) for (let x = ox; x < w; x += 8) print(x, y, 1);
+    } else if (winding) Tone.wander(w, h, (x, y) => print(x, y, 1));
     else
       for (let y = 0; y < h; y++) {
         const dir = diffusion && s.serpentine && y % 2 ? -1 : 1;

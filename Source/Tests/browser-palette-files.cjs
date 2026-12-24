@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MIT
+// Swatch files are read back with small independent readers.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('path');
+(async()=>{const b=await chromium.launch({channel:'msedge'});try{const p=await b.newPage();await p.goto('file:///'+path.resolve(__dirname,'../../index.html').replaceAll('\\','/'));await p.waitForFunction(()=>window.JagoDitherPress);const colours=['#102030','#d05030','#fff8e8'],r=await p.evaluate(c=>{const f=JagoDitherPress.paletteSwatches(c,'My "inks"');return {ase:[...f.ase],aco:[...f.aco],cube:f.cube}},colours);
+const hex=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''),ase=Buffer.from(r.ase),aco=Buffer.from(r.aco);
+assert.equal(ase.toString('latin1',0,4),'ASEF');const got=[];let at=12;for(let i=0;i<ase.readUInt32BE(8);i++){const size=ase.readUInt32BE(at+2),n=ase.readUInt16BE(at+6),q=at+8+n*2;assert.equal(ase.toString('latin1',q,q+4),'RGB ');got.push(hex([0,4,8].map(k=>ase.readFloatBE(q+4+k)*255)));at+=6+size;}assert.equal(at,ase.length);assert.deepEqual(got,colours);
+at=0;for(const version of [1,2]){assert.equal(aco.readUInt16BE(at),version);const n=aco.readUInt16BE(at+2),list=[];at+=4;for(let i=0;i<n;i++){list.push(hex([2,4,6].map(k=>aco.readUInt16BE(at+k)/257)));at+=10;if(version===2)at+=4+aco.readUInt32BE(at)*2;}assert.deepEqual(list,colours);}assert.equal(at,aco.length);
+const rows=r.cube.trim().split('\n');assert.equal(rows.length,2+33**3);assert.ok(!/My "inks"/.test(rows[0]));const end=s=>hex(s.split(' ').map(v=>v*255));assert.equal(end(rows[2]),colours[0]);assert.equal(end(rows.at(-1)),colours[2]);console.log('ok  palette files');}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

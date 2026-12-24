@@ -98,13 +98,16 @@
       bayer2: ["Bold checks", "Ordered, Bayer 2"], bayer8: ["Fine checks", "Ordered, Bayer 8"], grain: ["Grain", "Fixed random grain"],
       bayer16: ["Finest checks", "Ordered, Bayer 16"], burkes: ["Wide scatter", "Burkes"], sierra: ["Light scatter", "Sierra Lite"],
       sierra3: ["Woven scatter", "Sierra"], jjn: ["Open scatter", "Jarvis–Judice–Ninke"], stucki: ["Crumbs", "Stucki"],
+      dotdiffusion: ["Clustered scatter", "Knuth dot diffusion"], stipple: ["Stipple", "Scattered pen dots"],
       threshold: ["Cut paper", "Threshold, no pattern"], ascii: ["Typewriter", "Characters"], custom: ["Your tile", "A tile you paint"]
     },
     halftone: {
       dots: ["Dots", "Round halftone"], ellipse: ["Ovals", "Elliptical halftone"], lines: ["Lines", "Diagonal hatch"],
       crosshatch: ["Crosshatch", "Two crossing hatches"], diamonds: ["Diamonds", "Argyle"], rings: ["Rings", "Concentric bands"],
       weave: ["Weave", "Woven cloth"], bricks: ["Bricks", "Staggered rows"], zigzag: ["Zigzag", "Chevrons"],
-      scales: ["Scales", "Fish scales"], sparkles: ["Sparkles", "Small crosses"], maze: ["Maze", "Horizontal and vertical blocks"]
+      scales: ["Scales", "Fish scales"], sparkles: ["Sparkles", "Small crosses"], maze: ["Maze", "Horizontal and vertical blocks"],
+      waves: ["Waves", "Engraved wavy lines"], spiral: ["Spiral", "One winding line"], hexagons: ["Honeycomb", "Hexagonal dots"],
+      crackle: ["Crackle", "Cracked glaze"], scanlines: ["Scan lines", "Horizontal rows"]
     }
   };
   const groupFor = (method) => (styles.halftone[method] ? "halftone" : "dither");

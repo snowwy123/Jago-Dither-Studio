@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Rebuild the "From other studios" examples: scenes staged in Jago 3D Workshop, printed here.
-// node make-picture-examples.cjs <folder of source PNGs>
+// node make-picture-examples.cjs <folder of source PNGs> [only these ids…]
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright'), fs = require('node:fs'), path = require('node:path'), url = require('node:url');
 (async () => {
   const root = path.resolve(__dirname, '../..'), folder = path.join(root, 'Examples/Studio-pictures'), thumbs = path.join(root, 'Source/Brand/Example-thumbnails'), from = process.argv[2];
@@ -11,14 +11,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright'), fs = 
   const press = (list, extra, more) => ({ ...more, riso: { enabled: true, paper: '#fff7e5', paperGrain: 6, screen: 'dots', spacing: 6, grain: 6, gain: 8, inks: list, ...extra } });
   const ink = (name, colour, angle, density = 95, x = 0, y = 0) => ({ name, colour, density, angle, x, y, enabled: true });
   const works = [
-    ['four-inks', 'Still life in four inks', 'quiet-objects', 880, 704, press([ink('Cyan', '#00a0d8', 15), ink('Magenta', '#e5007e', 75, 95, 1), ink('Yellow', '#ffe600', 0, 90), ink('Black', '#1a1718', 45, 90, 0, 1)], { spacing: 5 }, { brightness: -26, contrast: 36, saturation: 135 })],
+    ['four-inks', 'Village in four inks', 'paper-town', 900, 720, press([ink('Cyan', '#00a0d8', 15), ink('Magenta', '#e5007e', 75, 95, 1), ink('Yellow', '#ffe600', 0, 90), ink('Black', '#1a1718', 45, 90, 0, 1)], { spacing: 7 }, { brightness: -30, contrast: 52, saturation: 185 }), 1.7],
     ['one-ink-bottle', 'One-ink bottle', 'podium', 780, 900, { method: 'hilbert', cell: 2, contrast: 22, palette: ['#1d2a3a', '#f8efdc'] }],
     ['balloon-poster', 'Balloon poster', 'balloon-party', 1000, 750, press([ink('Blue', '#2a4bd0', 15, 100), ink('Pink', '#ff4f8b', 75, 100, 2), ink('Sun', '#ffd23a', 45, 95, 0, -2)], { spacing: 9, paper: '#fff3df' }, { brightness: -8, contrast: 34, saturation: 150 }), 1.35],
     ['pocket-town', 'Pocket town', 'paper-town', 880, 660, { method: 'bayer4', cell: 4, brightness: -34, contrast: 42, palette: ['#1f3a2d', '#4f7a45', '#a3b85a', '#e6eeb0'] }, 1.15],
-    ['orbit-letters', 'Orbit in letters', 'kinetic-orbit', 900, 900, { contrast: 24, brightness: 10, studio: { family: 'characters', columns: 96, charColour: 'source', charPolarity: 'light', background: '#070a18', charset: ' .:-=+*#%@' } }],
     ['blue-noise-arch', 'Soft grain', 'podium', 780, 900, { method: 'bluenoise', cell: 1, contrast: 18, palette: ['#143c44', '#c2543a', '#f0b98a', '#fbf0df'] }]
   ];
-  for (const [id, name, art, W, H, settings, zoom] of works) {
+  for (const [id, name, art, W, H, settings, zoom] of works.filter((w) => process.argv.length < 4 || process.argv.slice(3).includes(w[0]))) {
     const out = await p.evaluate(async ({ name, src, W, H, settings, zoom }) => {
       pause();
       const img = new Image(); img.src = src; await img.decode();

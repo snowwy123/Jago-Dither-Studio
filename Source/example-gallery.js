@@ -35,7 +35,11 @@
     return doc;
   }
   async function openExample(item) {
-    if (item.study) await loadStudy(item.study);
+    if (item.study) {
+      // A drawing carries no print settings, so start from fresh ones and not whatever was open before.
+      opts = Dither.settings({ ...Dither.defaults, ...item.settings });
+      await loadStudy(item.study);
+    }
     else {
       const doc = await projectFor(item);
       await readProject(new File([JSON.stringify(doc)], item.id + ".jagodither", { type: "application/json" }));

@@ -146,6 +146,8 @@ for (const [marker, content] of [
       "\n" +
       read("print-bench.js") +
       "\n" +
+      read("vector-dots.js") +
+      "\n" +
       read("explore.js") +
       "\n" +
       read("clip-audio.js") +

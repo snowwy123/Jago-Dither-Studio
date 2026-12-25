@@ -217,6 +217,10 @@ dialog .download-link{display:inline-flex;align-items:center;height:36px;padding
 kbd{font:600 13px var(--j-face);background:var(--j-well);border-radius:6px;padding:2px 7px}
 .shortcut-grid{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center}
 .shortcut-grid kbd{justify-self:end}
+dialog.lookAsk{width:min(420px,92vw)}
+.lookAsk p{font-weight:600;font-size:16px;line-height:1.4;margin:0 0 16px}
+.lookAsk input{display:block;width:100%;height:42px;border:0;border-radius:9px;background:var(--j-well);color:var(--j-text);font:600 15px var(--j-face);padding:0 12px;margin-bottom:16px}
+.lookAskRow{display:flex;justify-content:flex-end;gap:8px}
 #finder{width:min(520px,92vw);margin-top:12vh;padding:0;overflow:hidden}
 #finderQuery{width:100%;height:60px;border:0;border-bottom:1px solid var(--j-rule);background:none;color:inherit;font:600 18px var(--j-face);padding:0 20px;outline:0}
 #finderResults{padding:8px;max-height:46vh;overflow:auto}
@@ -4673,7 +4677,18 @@ function finder(collect,blocked=()=>false){
  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopImmediatePropagation();dlg.open?dlg.close():open()}},true);
  return open;
 }
-return {all,icon,hooks,range,dress,fill,slides,paint,choose,segments,syncSegments,pick,menus,placeSend,own,flash,finder};
+/* ---------- Questions ---------- */
+// sure() asks before something is replaced or removed; ask() asks for a name. Both wait for an answer.
+function question(text,ok,value){return new Promise(done=>{
+ const dlg=document.createElement('dialog'),form=document.createElement('form'),words=document.createElement('p'),row=document.createElement('div'),yes=document.createElement('button'),no=document.createElement('button'),box=value===undefined?null:document.createElement('input');
+ dlg.className='lookAsk';form.method='dialog';words.textContent=text;words.id='lookAskText';dlg.setAttribute('aria-labelledby',words.id);row.className='lookAskRow';yes.className='primary';yes.textContent=ok;yes.value='yes';no.type='button';no.textContent='Cancel';no.onclick=()=>dlg.close('');
+ if(box){box.value=value;box.setAttribute('aria-labelledby',words.id);box.autocomplete='off'}
+ row.append(no,yes);form.append(words,...(box?[box]:[]),row);dlg.append(form);document.body.append(dlg);
+ for(const type of ['keydown','keyup'])dlg.addEventListener(type,e=>e.stopPropagation());
+ dlg.onclose=()=>{const agreed=dlg.returnValue==='yes';dlg.remove();done(box?agreed?box.value:null:agreed)};dlg.showModal();(box||yes).focus();box?.select();
+})}
+const sure=(text,ok='Continue')=>question(text,ok),ask=(text,value='',ok='Save')=>question(text,ok,value);
+return {all,sure,ask,icon,hooks,range,dress,fill,slides,paint,choose,segments,syncSegments,pick,menus,placeSend,own,flash,finder};
 })();
 
 // SPDX-License-Identifier: MIT
@@ -7588,8 +7603,8 @@ const guide=document.createElement('button');guide.type='button';guide.textConte
  const render=()=>{const q=dlg.querySelector('#shelfSearch').value.toLowerCase(),fav=dlg.querySelector('#shelfFavourites').checked;dlg.querySelector('#shelfItems').innerHTML=records.filter(x=>(!fav||x.favourite)&&[x.name,x.studio,x.tags].join(' ').toLowerCase().includes(q)).map(x=>'<article style="border-top:1px solid var(--line,#aaa);padding:12px 0"><b>'+esc(x.name)+'</b><p>'+esc(x.studio)+' · '+esc(x.tags||'')+'</p><div class="suite-row"><button data-open="'+x.key+'">Bring into this studio</button><button data-star="'+x.key+'">'+(x.favourite?'Unfavourite':'Favourite')+'</button><button data-remove="'+x.key+'">Remove shelf copy</button></div></article>').join('')||'<p>No matching items. Keep current work to add one.</p>'};
  const refresh=async()=>{try{records=(await request('list')).items;render();status(records.length+' items on your shelf.')}catch(e){status(e.message)}};
  dlg.querySelector('#shelfSearch').oninput=render;dlg.querySelector('#shelfFavourites').onchange=render;dlg.querySelector('#shelfRefresh').onclick=refresh;
- dlg.querySelector('#shelfPublish').onclick=async()=>{try{status('Preparing an editable original and a compact preview…');const pack=await adapter.export({scope:'whole',count:1,seconds:1,fps:1,maxEdge:512,alpha:true,original:true,separate:false,progress:()=>{}});JagoSuite.validate(pack);const name=pack.name,tags=prompt('Optional tags for this shelf item','');if(tags===null)return;await request('publish',{text:JSON.stringify(pack),name,tags:tags.slice(0,160)});await refresh();status('Copy kept. Your original project remains in this studio.')}catch(e){status(e.message)}};
- dlg.querySelector('#shelfItems').onclick=async e=>{const b=e.target.closest('button');if(!b)return;try{b.disabled=true;if(b.dataset.open){const data=await request('get',{key:b.dataset.open});dlg.close();await JagoSuite.receive(JSON.parse(data.text));}else if(b.dataset.star){await request('favourite',{key:b.dataset.star});await refresh();}else if(b.dataset.remove){if(!confirm('Remove this shelf copy? Your source document is unaffected.'))return;await request('remove',{key:b.dataset.remove});await refresh();}}catch(e){status(e.message)}finally{b.disabled=false}};await refresh();}
+ dlg.querySelector('#shelfPublish').onclick=async()=>{try{status('Preparing an editable original and a compact preview…');const pack=await adapter.export({scope:'whole',count:1,seconds:1,fps:1,maxEdge:512,alpha:true,original:true,separate:false,progress:()=>{}});JagoSuite.validate(pack);const name=pack.name,tags=await JagoLook.ask('Optional tags for this shelf item','');if(tags===null)return;await request('publish',{text:JSON.stringify(pack),name,tags:tags.slice(0,160)});await refresh();status('Copy kept. Your original project remains in this studio.')}catch(e){status(e.message)}};
+ dlg.querySelector('#shelfItems').onclick=async e=>{const b=e.target.closest('button');if(!b)return;try{b.disabled=true;if(b.dataset.open){const data=await request('get',{key:b.dataset.open});dlg.close();await JagoSuite.receive(JSON.parse(data.text));}else if(b.dataset.star){await request('favourite',{key:b.dataset.star});await refresh();}else if(b.dataset.remove){if(!await JagoLook.sure('Remove this shelf copy? Your source document is unaffected.','Remove'))return;await request('remove',{key:b.dataset.remove});await refresh();}}catch(e){status(e.message)}finally{b.disabled=false}};await refresh();}
  window.JagoResourceShelf={bind(a){adapter=a;const add=()=>{const menu=document.querySelector('.suite-resource-menu');if(!menu){setTimeout(add,200);return;}const b=document.createElement('button');b.textContent='Shared shelf…';b.onclick=open;menu.append(b)};add()},open,request};
 })();
 

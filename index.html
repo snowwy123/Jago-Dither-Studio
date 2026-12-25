@@ -419,6 +419,9 @@ dialog .layer-look-fields nav button[aria-pressed=true]{background:var(--j-on);c
 .motion-dialog{width:min(700px,94vw)}
 .motion-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .motion-dialog :is(video,canvas){max-width:100%;border-radius:12px}
+.motion-dialog :is(video,.clipLoop){display:block;width:100%;max-height:28vh;object-fit:contain;background:#14101f;border-radius:12px}
+.clipBar{position:relative;height:34px;margin:12px 0;border-radius:8px;background:var(--j-well)}.clipBar i{position:absolute;top:0;bottom:0;border-radius:8px;background:var(--j-go);opacity:.45}.clipBar b{position:absolute;top:0;bottom:0;width:2px;background:var(--j-text)}.clipBar b[hidden]{display:none}
+.clipBar input{position:absolute;inset:0;width:100%!important;height:34px!important;margin:0!important;padding:0!important;background:none!important;pointer-events:none;appearance:none;z-index:2}.clipBar input::-webkit-slider-runnable-track{background:none;height:34px}.clipBar input::-webkit-slider-thumb{pointer-events:auto;appearance:none;width:14px;height:34px;margin:0;border-radius:6px;border:2px solid var(--j-panel);background:var(--j-go);cursor:ew-resize}
 
 @media(max-width:1180px){#colourPanel{right:288px}}
 @media(max-width:820px){
@@ -979,8 +982,8 @@ dialog .layer-look-fields nav button[aria-pressed=true]{background:var(--j-on);c
 </aside>
 
 <input id="sequenceFile" type="file" accept=".zip,application/zip" hidden>
-<input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,.mov,.m4v" hidden>
-<input id="videoFile" type="file" accept="video/*,.mp4,.webm,.mov,.m4v" hidden>
+<input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.apng,video/mp4,video/webm,video/quicktime,.mov,.m4v" hidden>
+<input id="videoFile" type="file" accept="video/*,.mp4,.webm,.mov,.m4v,image/gif,.apng" hidden>
 <input id="projectFile" type="file" accept=".jagodither,application/json" hidden>
 <input id="recipeFile" type="file" accept=".ditherrecipe,application/json" hidden>
 <input id="paletteFile" type="file" accept=".gpl,.json,.txt,.hex" hidden>
@@ -5240,8 +5243,8 @@ async function importImage(file) {
   if (/\.zip$/i.test(file.name)) return importSequence(file);
   if (/\.jagodither$/i.test(file.name)) return readProject(file);
   if (/\.ditherrecipe$/i.test(file.name)) return readProject(file, true);
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
-    throw Error('Choose a PNG, JPEG or WebP picture, a short video or a Dither project.');
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/apng'].includes(file.type))
+    throw Error('Choose a PNG, JPEG, WebP or GIF picture, a short video or a Dither project.');
   if (file.size > 20 * 1024 * 1024) throw Error('Use an image below 20 MB.');
   const url = URL.createObjectURL(file);
   try {
@@ -7807,8 +7810,8 @@ window.JagoWorkspaceShortcut=(key,shift=false)=>{const target=document.activeEle
 'use strict';
 {
   const separable=s=>!window.JagoDitherLayers?.active()&&!DitherOptics.active(s.studio.optics,s.studio,s.riso.enabled)&&s.studio.family==='print'&&s.studio.paletteMode==='locked'&&!(s.studio.surface&&(s.studio.sharpen||s.studio.ringing||s.studio.scan||s.studio.noise));
-  const adapter={id:'dither',setAudio:items=>{scene.suiteAudio=items;changedLayer()},getAudioProject:()=>scene,audioChanged:()=>changedLayer(),ready:()=>JagoSuite.waitReady(()=>window.appReady),separateLabel:'Separate ink plates',seconds:()=>opts.seconds,canSeparate:()=>separable(opts)&&!opts.riso.enabled&&!afterOverlays(),hasLinked:p=>p.layers.some(l=>scene.layers.some(a=>a.suiteKey===JagoSuite.key(p,l))),note:'The print treatment is rendered into the transfer. Layered ink prints travel combined; export their actual coverage masks from Print bench. Separate ink plates retain the printed colours as named layers. After-print overlays travel combined to keep their colours. Luminous screens, character art and surface-finished colours travel combined. Clip soundtracks are included in native projects and video exports; frame transfers contain visuals. The included Dither original keeps text, layers and print settings editable.',
-    async export(o){if(busy)throw Error('Please let the current print finish first.');pause();scene.suiteProjectId=JagoSuite.identity(scene.suiteProjectId);const original=o.original?{studio:'dither',extension:'.jagodither',data:projectObject()}:null,saved=copy(opts);saved.transparent=o.alpha;saved.seconds=o.seconds;const selected=selectedLayer();if(o.scope==='selected'&&!selected)throw Error('Select a layer first.');const separate=o.separate&&separable(saved)&&!saved.riso.enabled&&!(o.scope==='whole'?afterOverlays():selected?.kind==='overlay'&&selected.stage==='after');let layers=[],w=0,h=0;busy=true;try{for(let i=0;i<o.count;i++){const t=o.count===1?phase:i/o.count,previousClear=scene.clear,visibility=scene.layers.map(l=>l.visible);let before,studioContext;try{scene.clear=o.alpha;if(o.scope==='selected')scene.layers.forEach(l=>l.visible=l===selected);composingKey='';before=compose(t);studioContext=window.JagoDitherStudio?.contextAt(t,saved)}finally{scene.clear=previousClear;scene.layers.forEach((l,k)=>l.visible=visibility[k]);composingKey=''}const out=await callWorker({type:'render',source:pixelsOf(before),opts:saved,phase:t,context:studioContext}),printed=makeCanvas(1,1);try{if(o.scope==='selected')scene.layers.forEach(l=>l.visible=l===selected);paintOutput(printed,out,1,t)}finally{scene.layers.forEach((l,k)=>l.visible=visibility[k])}if(!w)[w,h]=JagoSuite.dimensions(printed.width,printed.height,o.maxEdge||1280);const plates=separate?separateInkCanvases(printed,saved):[printed];if(!layers.length)layers=plates.map((c,j)=>({id:separate?'ink-'+j:o.scope==='selected'?selected.id:'composition',name:separate?'Ink '+(j+1)+' · '+Dither.inkColours(saved)[j]:o.scope==='selected'?selected.name:sourceName,blend:'source-over',frames:[]}));if(w*h*layers.length*o.count>96000000)throw Error('Reduce layers, frame rate or print resolution for this transfer.');for(let j=0;j<plates.length;j++){const c=makeCanvas(w,h);c.getContext('2d').drawImage(plates[j],0,0,w,h);layers[j].frames.push({time:i*o.seconds/o.count,duration:o.seconds/o.count,src:c.toDataURL('image/png')})}o.progress(i+1,o.count);await JagoSuite.yield()}}finally{busy=false;composingKey='';requestPrint()}return {format:'jago-studio-transfer',version:1,id:crypto.randomUUID(),sourceStudio:'dither',sourceProjectId:scene.suiteProjectId,name:sourceName,width:w,height:h,seconds:o.seconds,frameRate:o.count/o.seconds,layers,original}},
+  const adapter={id:'dither',setAudio:items=>{scene.suiteAudio=items;changedLayer()},getAudioProject:()=>scene,audioChanged:()=>changedLayer(),ready:()=>JagoSuite.waitReady(()=>window.appReady),separateLabel:'Separate ink plates',seconds:()=>opts.seconds,canSeparate:()=>separable(opts)&&!opts.riso.enabled&&!afterOverlays(),hasLinked:p=>p.layers.some(l=>scene.layers.some(a=>a.suiteKey===JagoSuite.key(p,l))),note:'The print treatment is rendered into the transfer. Layered ink prints travel combined; export their actual coverage masks from Print bench. Separate ink plates retain the printed colours as named layers. After-print overlays travel combined to keep their colours. Luminous screens, character art and surface-finished colours travel combined. The sound of a clip travels with its loop. The included Dither original keeps text, layers and print settings editable.',
+    async export(o){if(busy)throw Error('Please let the current print finish first.');pause();scene.suiteProjectId=JagoSuite.identity(scene.suiteProjectId);const original=o.original?{studio:'dither',extension:'.jagodither',data:projectObject()}:null,saved=copy(opts);saved.transparent=o.alpha;saved.seconds=o.seconds;const selected=selectedLayer();if(o.scope==='selected'&&!selected)throw Error('Select a layer first.');const separate=o.separate&&separable(saved)&&!saved.riso.enabled&&!(o.scope==='whole'?afterOverlays():selected?.kind==='overlay'&&selected.stage==='after');let layers=[],w=0,h=0;busy=true;try{for(let i=0;i<o.count;i++){const t=o.count===1?phase:i/o.count,previousClear=scene.clear,visibility=scene.layers.map(l=>l.visible);let before,studioContext;try{scene.clear=o.alpha;if(o.scope==='selected')scene.layers.forEach(l=>l.visible=l===selected);composingKey='';before=compose(t);studioContext=window.JagoDitherStudio?.contextAt(t,saved)}finally{scene.clear=previousClear;scene.layers.forEach((l,k)=>l.visible=visibility[k]);composingKey=''}const out=await callWorker({type:'render',source:pixelsOf(before),opts:saved,phase:t,context:studioContext}),printed=makeCanvas(1,1);try{if(o.scope==='selected')scene.layers.forEach(l=>l.visible=l===selected);paintOutput(printed,out,1,t)}finally{scene.layers.forEach((l,k)=>l.visible=visibility[k])}if(!w)[w,h]=JagoSuite.dimensions(printed.width,printed.height,o.maxEdge||1280);const plates=separate?separateInkCanvases(printed,saved):[printed];if(!layers.length)layers=plates.map((c,j)=>({id:separate?'ink-'+j:o.scope==='selected'?selected.id:'composition',name:separate?'Ink '+(j+1)+' · '+Dither.inkColours(saved)[j]:o.scope==='selected'?selected.name:sourceName,blend:'source-over',frames:[]}));if(w*h*layers.length*o.count>96000000)throw Error('Reduce layers, frame rate or print resolution for this transfer.');for(let j=0;j<plates.length;j++){const c=makeCanvas(w,h);c.getContext('2d').drawImage(plates[j],0,0,w,h);layers[j].frames.push({time:i*o.seconds/o.count,duration:o.seconds/o.count,src:c.toDataURL('image/png')})}o.progress(i+1,o.count);await JagoSuite.yield()}}finally{busy=false;composingKey='';requestPrint()}return {format:'jago-studio-transfer',version:1,id:crypto.randomUUID(),sourceStudio:'dither',sourceProjectId:scene.suiteProjectId,name:sourceName,width:w,height:h,seconds:o.seconds,frameRate:o.count/o.seconds,layers,original,...(o.count>1&&o.scope!=='selected'&&scene.clipAudio?{audio:[...(scene.suiteAudio||[]),{name:(sourceName||'Clip')+' sound',src:scene.clipAudio.src,seconds:scene.clipAudio.seconds}]}:{})}},
     async import(p,o){const prepared=[];for(const l of p.layers){const frames=[];for(const f of l.frames){const image=await JagoSuite.decode(f.src);if(image.width!==p.width||image.height!==p.height)throw Error('Transfer frames have inconsistent dimensions.');const a=imageAsset(image,1200);frames.push({...f,a,id:uid()})}prepared.push({l,frames,key:JagoSuite.key(p,l)})}checkImageBudget(prepared.flatMap(x=>x.frames.map(f=>f.a)));const newCount=prepared.filter(x=>o.mode!=='update'||!scene.layers.some(l=>l.suiteKey===x.key)).length;if(o.mode!=='new'&&scene.layers.length+newCount>12)throw Error('There is room for 12 layers. Send combined artwork or start a new project.');pause();if(o.mode==='new'){scene={width:Math.max(16,prepared[0].frames[0].a.width),height:Math.max(16,prepared[0].frames[0].a.height),paper:'#fcf6e7',clear:true,layers:[],active:'',suiteProjectId:crypto.randomUUID()};sourceName=p.name.slice(0,70)}for(const {l,frames,key}of prepared){let layer=o.mode==='update'?scene.layers.find(x=>x.suiteKey===key):null;if(!layer){layer=layerBase(l.name);layer.suiteKey=key;layer.blend=blends.includes(l.blend)?l.blend:'source-over';layer.scale=Math.min(100,scene.width/frames[0].a.width*100,scene.height/frames[0].a.height*100);scene.layers.push(layer)}for(const f of frames)assets.set(f.id,f.a);if(frames.length>1){layer.frames=frames.map(f=>({asset:f.id,time:f.time,duration:f.duration}));layer.duration=p.seconds;delete layer.asset}else{layer.asset=frames[0].id;delete layer.frames;delete layer.duration}scene.active=layer.id}if(p.layers.some(l=>l.frames.length>1)){opts.seconds=p.seconds;opts.fps=[6,12,24].reduce((a,b)=>Math.abs(b-p.frameRate)<Math.abs(a-p.frameRate)?b:a)}adapter.lastSource=p.sourceStudio;adapter.lastPackage=p;phase=0;changedLayer();showTab('layers')}
   };adapter.pauseWorkspace=()=>{pause();};adapter.captureDocument=()=>projectObject();adapter.restoreDocument=async data=>{const file=new File([JSON.stringify(data)],'workspace-project.json',{type:'application/json'});await readProject(file)};JagoSuite.register(adapter);
 }
@@ -8374,6 +8377,11 @@ window.DitherClipAudio = {
       (/^video\//.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name))
     )
       return openVideo(file);
+    // Animated GIF, WebP and PNG come in moving, through the same window as video.
+    if (file && /\.(gif|webp|a?png)$/i.test(file.name) && file.size < 60e6) {
+      const loop = await animated(file).catch(() => null);
+      if (loop) return openVideo(file, loop);
+    }
     return baseImport(file);
   };
   function summary() {
@@ -8420,30 +8428,61 @@ window.DitherClipAudio = {
     document.body.append(d);
     return d;
   }
-  async function openVideo(file) {
+  // Reads a moving picture as a clip. Resolves to nothing when the file is a still.
+  async function animated(file) {
+    if (!window.ImageDecoder) return null;
+    const type = /gif$/i.test(file.name) ? "image/gif" : /webp$/i.test(file.name) ? "image/webp" : "image/png";
+    if (!(await ImageDecoder.isTypeSupported(type))) return null;
+    const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type, preferAnimation: true });
+    try {
+      await decoder.completed;
+      await decoder.tracks.ready;
+      const count = decoder.tracks.selectedTrack?.frameCount || 1;
+      if (count < 2) { decoder.close(); return null; }
+      const ends = [];
+      let total = 0, width = 0, height = 0;
+      for (let i = 0; i < count; i++) {
+        const { image } = await decoder.decode({ frameIndex: i });
+        total += Math.max(0.01, (image.duration || 100000) / 1e6);
+        ends.push(total); width = image.displayWidth; height = image.displayHeight; image.close();
+      }
+      return {
+        width, height, duration: total, close: () => decoder.close(),
+        async *frames(times, w, h) {
+          const canvas = makeCanvas(w, h), g = canvas.getContext("2d");
+          for (const t of times) {
+            const at = ends.findIndex((end) => t < end - 1e-6), { image } = await decoder.decode({ frameIndex: at < 0 ? count - 1 : at });
+            g.clearRect(0, 0, w, h); g.drawImage(image, 0, 0, w, h); image.close();
+            yield { canvas };
+          }
+        },
+      };
+    } catch (error) { decoder.close(); throw error; }
+  }
+  async function openVideo(file, loop) {
     if (busy) throw Error("Wait for the current job first.");
     if (file.size > 250 * 1024 * 1024)
       throw Error("Use a local video below 250 MB.");
-    if (!window.VideoDecoder || !window.Mediabunny)
+    if (!loop && (!window.VideoDecoder || !window.Mediabunny))
       throw Error(
         "Video decoding is unavailable here. Import a PNG sequence instead.",
       );
     const owner = scene,
-      media = new Mediabunny.Input({
+      media = loop ? { dispose: loop.close } : new Mediabunny.Input({
         formats: Mediabunny.ALL_FORMATS,
         source: new Mediabunny.BlobSource(file),
       });
     let dlg, url, job;
     try {
-      const track = await media.getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode()))
+      const track = loop ? { displayWidth: loop.width, displayHeight: loop.height } : await media.getPrimaryVideoTrack();
+      if (!loop && (!track || !(await track.canDecode())))
         throw Error(
           "This device cannot decode this video. Try MP4/H.264, WebM/VP8, or a PNG sequence.",
         );
-      const audioTrack = await media.getPrimaryAudioTrack(),
+      const audioTrack = loop ? null : await media.getPrimaryAudioTrack(),
         audioReady = audioTrack && (await audioTrack.canDecode());
-      const first = await track.getFirstTimestamp(),
-        end = await track.computeDuration(),
+      const first = loop ? 0 : await track.getFirstTimestamp(),
+        end = loop ? loop.duration : await track.computeDuration(),
         duration = end - first;
       if (!Number.isFinite(duration) || duration < 0.25)
         throw Error("The clip needs at least a quarter second of video.");
@@ -8453,18 +8492,39 @@ window.DitherClipAudio = {
         );
       dlg = dialog("Import a clip");
       dlg.innerHTML +=
-        '<video controls muted playsinline style="width:100%;max-height:220px"></video><div class="motion-fields"><label>Start, seconds<input id="clipStart" type="number" min="0" step="0.01" value="0"></label><label>End, seconds<input id="clipEnd" type="number" min="0.25" step="0.01"></label><label>Frames per second<select id="clipFps"><option>6</option><option selected>12</option><option>24</option></select></label><label>Longest edge<select id="clipSize"><option>320</option><option>480</option><option selected>640</option><option>960</option></select></label><label>Destination<select id="clipDestination"><option value="new">A new page. Undo brings this one back</option><option value="add">A layer on this page</option></select></label></div><label class="check"><input id="clipKeepAudio" type="checkbox"> Keep its sound</label><p id="clipEstimate" role="status"></p><progress id="clipProgress" max="1" value="0" hidden></progress><div class="row"><button id="clipCancel">Cancel</button><button id="clipApply" class="primary">Import frames</button></div>';
+        (loop ? '<img class="clipLoop" alt="">' : '<video muted playsinline></video>') + '<div class="clipBar"><i></i><b></b><input id="clipDragStart" type="range" min="0" step="0.01" aria-label="Drag the start"><input id="clipDragEnd" type="range" min="0" step="0.01" aria-label="Drag the end"></div><div class="motion-fields"><label>Start, seconds<input id="clipStart" type="number" min="0" step="0.01" value="0"></label><label>End, seconds<input id="clipEnd" type="number" min="0.25" step="0.01"></label><label>Frames per second<select id="clipFps"><option>6</option><option selected>12</option><option>24</option></select></label><label>Longest edge<select id="clipSize"><option>320</option><option>480</option><option selected>640</option><option>960</option></select></label><label>Destination<select id="clipDestination"><option value="new">A new page. Undo brings this one back</option><option value="add">A layer on this page</option></select></label></div><label class="check"><input id="clipKeepAudio" type="checkbox"> Keep its sound</label><p id="clipEstimate" role="status"></p><progress id="clipProgress" max="1" value="0" hidden></progress><div class="row"><button id="clipCancel">Cancel</button><button id="clipApply" class="primary">Import frames</button></div>';
       $("clipKeepAudio").disabled = !audioReady;
       $("clipKeepAudio").checked = !!audioReady;
       if (!audioReady)
         $("clipKeepAudio")
           .closest("label")
           .append(" (this clip has none)");
-      $("clipEnd").value = Math.min(3, duration).toFixed(2);
+      $("clipEnd").value = Math.min(loop ? 12 : 3, duration).toFixed(2);
       $("clipEnd").max = duration;
       $("clipStart").max = duration;
       url = URL.createObjectURL(file);
-      dlg.querySelector("video").src = url;
+      const view = dlg.querySelector("video"), dragStart = $("clipDragStart"), dragEnd = $("clipDragEnd"), part = dlg.querySelector(".clipBar i"), head = dlg.querySelector(".clipBar b");
+      dlg.querySelector("video,img").src = url;
+      dragStart.max = dragEnd.max = duration;
+      function trimmed() {
+        const from = +$("clipStart").value, to = +$("clipEnd").value;
+        dragStart.value = from; dragEnd.value = to;
+        part.style.left = (from / duration) * 100 + "%"; part.style.width = Math.max(0, (to - from) / duration) * 100 + "%";
+      }
+      // Drag either end. The other end follows when the part would grow past twelve seconds or shrink to nothing.
+      const drag = (input, start) => {
+        const gap = Math.min(0.25, duration);
+        if (start) { const at = Math.min(+input.value, duration - gap); $("clipStart").value = at.toFixed(2); $("clipEnd").value = Math.min(duration, Math.max(at + gap, Math.min(+$("clipEnd").value, at + 12))).toFixed(2); }
+        else { const at = Math.max(+input.value, gap); $("clipEnd").value = Math.min(duration, at).toFixed(2); $("clipStart").value = Math.max(0, Math.min(at - gap, Math.max(+$("clipStart").value, at - 12))).toFixed(2); }
+        dragStart.style.zIndex = start ? 3 : 2; dragEnd.style.zIndex = start ? 2 : 3;
+        if (view) { view.pause(); view.currentTime = start ? +$("clipStart").value : +$("clipEnd").value; }
+        estimate();
+      };
+      if (view) {
+        view.ontimeupdate = () => { head.style.left = (view.currentTime / duration) * 100 + "%"; if (!view.paused && (view.currentTime >= +$("clipEnd").value || view.currentTime < +$("clipStart").value - 0.3)) view.currentTime = +$("clipStart").value; };
+        view.onended = () => { view.currentTime = +$("clipStart").value; view.play().catch(() => {}); };
+        view.play().catch(() => {});
+      } else head.hidden = true;
       let finished;
       const done = new Promise((resolve) => (finished = resolve));
       function close() {
@@ -8482,6 +8542,7 @@ window.DitherClipAudio = {
         close();
       });
       function estimate() {
+        trimmed();
         try {
           const p = DitherMotion.plan({
             start: +$("clipStart").value,
@@ -8511,6 +8572,9 @@ window.DitherClipAudio = {
       dlg
         .querySelectorAll("input,select")
         .forEach((n) => (n.oninput = estimate));
+      dragStart.oninput = () => drag(dragStart, true);
+      dragEnd.oninput = () => drag(dragEnd, false);
+      dragStart.onchange = () => view?.play().catch(() => {});
       estimate();
       $("clipApply").onclick = async () => {
         const plan = estimate();
@@ -8520,7 +8584,7 @@ window.DitherClipAudio = {
         job = { cancelled: false };
         busy = true;
         pause();
-        dlg.querySelector("video").pause();
+        view?.pause();
         dlg
           .querySelectorAll("input,select")
           .forEach((n) => (n.disabled = true));
@@ -8530,7 +8594,7 @@ window.DitherClipAudio = {
           if (scene !== owner) throw Error("Project changed before importing.");
           if (destination === "add" && scene.layers.length >= 12)
             throw Error("There is room for twelve layers.");
-          const sink = new Mediabunny.CanvasSink(track, {
+          const sink = loop ? null : new Mediabunny.CanvasSink(track, {
               width: plan.width,
               height: plan.height,
               fit: "contain",
@@ -8539,9 +8603,8 @@ window.DitherClipAudio = {
             frames = [];
           let n = 0,
             bytes = 0;
-          for await (const frame of sink.canvasesAtTimestamps(
-            plan.times.map((t) => first + t),
-          )) {
+          const wanted = plan.times.map((t) => first + t);
+          for await (const frame of loop ? loop.frames(wanted, plan.width, plan.height) : sink.canvasesAtTimestamps(wanted)) {
             if (job.cancelled) throw Error("Import cancelled.");
             if (!frame)
               throw Error(

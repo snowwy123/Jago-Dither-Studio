@@ -15,6 +15,11 @@
       (/^video\//.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name))
     )
       return openVideo(file);
+    // Animated GIF, WebP and PNG come in moving, through the same window as video.
+    if (file && /\.(gif|webp|a?png)$/i.test(file.name) && file.size < 60e6) {
+      const loop = await animated(file).catch(() => null);
+      if (loop) return openVideo(file, loop);
+    }
     return baseImport(file);
   };
   function summary() {
@@ -61,30 +66,61 @@
     document.body.append(d);
     return d;
   }
-  async function openVideo(file) {
+  // Reads a moving picture as a clip. Resolves to nothing when the file is a still.
+  async function animated(file) {
+    if (!window.ImageDecoder) return null;
+    const type = /gif$/i.test(file.name) ? "image/gif" : /webp$/i.test(file.name) ? "image/webp" : "image/png";
+    if (!(await ImageDecoder.isTypeSupported(type))) return null;
+    const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type, preferAnimation: true });
+    try {
+      await decoder.completed;
+      await decoder.tracks.ready;
+      const count = decoder.tracks.selectedTrack?.frameCount || 1;
+      if (count < 2) { decoder.close(); return null; }
+      const ends = [];
+      let total = 0, width = 0, height = 0;
+      for (let i = 0; i < count; i++) {
+        const { image } = await decoder.decode({ frameIndex: i });
+        total += Math.max(0.01, (image.duration || 100000) / 1e6);
+        ends.push(total); width = image.displayWidth; height = image.displayHeight; image.close();
+      }
+      return {
+        width, height, duration: total, close: () => decoder.close(),
+        async *frames(times, w, h) {
+          const canvas = makeCanvas(w, h), g = canvas.getContext("2d");
+          for (const t of times) {
+            const at = ends.findIndex((end) => t < end - 1e-6), { image } = await decoder.decode({ frameIndex: at < 0 ? count - 1 : at });
+            g.clearRect(0, 0, w, h); g.drawImage(image, 0, 0, w, h); image.close();
+            yield { canvas };
+          }
+        },
+      };
+    } catch (error) { decoder.close(); throw error; }
+  }
+  async function openVideo(file, loop) {
     if (busy) throw Error("Wait for the current job first.");
     if (file.size > 250 * 1024 * 1024)
       throw Error("Use a local video below 250 MB.");
-    if (!window.VideoDecoder || !window.Mediabunny)
+    if (!loop && (!window.VideoDecoder || !window.Mediabunny))
       throw Error(
         "Video decoding is unavailable here. Import a PNG sequence instead.",
       );
     const owner = scene,
-      media = new Mediabunny.Input({
+      media = loop ? { dispose: loop.close } : new Mediabunny.Input({
         formats: Mediabunny.ALL_FORMATS,
         source: new Mediabunny.BlobSource(file),
       });
     let dlg, url, job;
     try {
-      const track = await media.getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode()))
+      const track = loop ? { displayWidth: loop.width, displayHeight: loop.height } : await media.getPrimaryVideoTrack();
+      if (!loop && (!track || !(await track.canDecode())))
         throw Error(
           "This device cannot decode this video. Try MP4/H.264, WebM/VP8, or a PNG sequence.",
         );
-      const audioTrack = await media.getPrimaryAudioTrack(),
+      const audioTrack = loop ? null : await media.getPrimaryAudioTrack(),
         audioReady = audioTrack && (await audioTrack.canDecode());
-      const first = await track.getFirstTimestamp(),
-        end = await track.computeDuration(),
+      const first = loop ? 0 : await track.getFirstTimestamp(),
+        end = loop ? loop.duration : await track.computeDuration(),
         duration = end - first;
       if (!Number.isFinite(duration) || duration < 0.25)
         throw Error("The clip needs at least a quarter second of video.");
@@ -94,18 +130,39 @@
         );
       dlg = dialog("Import a clip");
       dlg.innerHTML +=
-        '<video controls muted playsinline style="width:100%;max-height:220px"></video><div class="motion-fields"><label>Start, seconds<input id="clipStart" type="number" min="0" step="0.01" value="0"></label><label>End, seconds<input id="clipEnd" type="number" min="0.25" step="0.01"></label><label>Frames per second<select id="clipFps"><option>6</option><option selected>12</option><option>24</option></select></label><label>Longest edge<select id="clipSize"><option>320</option><option>480</option><option selected>640</option><option>960</option></select></label><label>Destination<select id="clipDestination"><option value="new">A new page. Undo brings this one back</option><option value="add">A layer on this page</option></select></label></div><label class="check"><input id="clipKeepAudio" type="checkbox"> Keep its sound</label><p id="clipEstimate" role="status"></p><progress id="clipProgress" max="1" value="0" hidden></progress><div class="row"><button id="clipCancel">Cancel</button><button id="clipApply" class="primary">Import frames</button></div>';
+        (loop ? '<img class="clipLoop" alt="">' : '<video muted playsinline></video>') + '<div class="clipBar"><i></i><b></b><input id="clipDragStart" type="range" min="0" step="0.01" aria-label="Drag the start"><input id="clipDragEnd" type="range" min="0" step="0.01" aria-label="Drag the end"></div><div class="motion-fields"><label>Start, seconds<input id="clipStart" type="number" min="0" step="0.01" value="0"></label><label>End, seconds<input id="clipEnd" type="number" min="0.25" step="0.01"></label><label>Frames per second<select id="clipFps"><option>6</option><option selected>12</option><option>24</option></select></label><label>Longest edge<select id="clipSize"><option>320</option><option>480</option><option selected>640</option><option>960</option></select></label><label>Destination<select id="clipDestination"><option value="new">A new page. Undo brings this one back</option><option value="add">A layer on this page</option></select></label></div><label class="check"><input id="clipKeepAudio" type="checkbox"> Keep its sound</label><p id="clipEstimate" role="status"></p><progress id="clipProgress" max="1" value="0" hidden></progress><div class="row"><button id="clipCancel">Cancel</button><button id="clipApply" class="primary">Import frames</button></div>';
       $("clipKeepAudio").disabled = !audioReady;
       $("clipKeepAudio").checked = !!audioReady;
       if (!audioReady)
         $("clipKeepAudio")
           .closest("label")
           .append(" (this clip has none)");
-      $("clipEnd").value = Math.min(3, duration).toFixed(2);
+      $("clipEnd").value = Math.min(loop ? 12 : 3, duration).toFixed(2);
       $("clipEnd").max = duration;
       $("clipStart").max = duration;
       url = URL.createObjectURL(file);
-      dlg.querySelector("video").src = url;
+      const view = dlg.querySelector("video"), dragStart = $("clipDragStart"), dragEnd = $("clipDragEnd"), part = dlg.querySelector(".clipBar i"), head = dlg.querySelector(".clipBar b");
+      dlg.querySelector("video,img").src = url;
+      dragStart.max = dragEnd.max = duration;
+      function trimmed() {
+        const from = +$("clipStart").value, to = +$("clipEnd").value;
+        dragStart.value = from; dragEnd.value = to;
+        part.style.left = (from / duration) * 100 + "%"; part.style.width = Math.max(0, (to - from) / duration) * 100 + "%";
+      }
+      // Drag either end. The other end follows when the part would grow past twelve seconds or shrink to nothing.
+      const drag = (input, start) => {
+        const gap = Math.min(0.25, duration);
+        if (start) { const at = Math.min(+input.value, duration - gap); $("clipStart").value = at.toFixed(2); $("clipEnd").value = Math.min(duration, Math.max(at + gap, Math.min(+$("clipEnd").value, at + 12))).toFixed(2); }
+        else { const at = Math.max(+input.value, gap); $("clipEnd").value = Math.min(duration, at).toFixed(2); $("clipStart").value = Math.max(0, Math.min(at - gap, Math.max(+$("clipStart").value, at - 12))).toFixed(2); }
+        dragStart.style.zIndex = start ? 3 : 2; dragEnd.style.zIndex = start ? 2 : 3;
+        if (view) { view.pause(); view.currentTime = start ? +$("clipStart").value : +$("clipEnd").value; }
+        estimate();
+      };
+      if (view) {
+        view.ontimeupdate = () => { head.style.left = (view.currentTime / duration) * 100 + "%"; if (!view.paused && (view.currentTime >= +$("clipEnd").value || view.currentTime < +$("clipStart").value - 0.3)) view.currentTime = +$("clipStart").value; };
+        view.onended = () => { view.currentTime = +$("clipStart").value; view.play().catch(() => {}); };
+        view.play().catch(() => {});
+      } else head.hidden = true;
       let finished;
       const done = new Promise((resolve) => (finished = resolve));
       function close() {
@@ -123,6 +180,7 @@
         close();
       });
       function estimate() {
+        trimmed();
         try {
           const p = DitherMotion.plan({
             start: +$("clipStart").value,
@@ -152,6 +210,9 @@
       dlg
         .querySelectorAll("input,select")
         .forEach((n) => (n.oninput = estimate));
+      dragStart.oninput = () => drag(dragStart, true);
+      dragEnd.oninput = () => drag(dragEnd, false);
+      dragStart.onchange = () => view?.play().catch(() => {});
       estimate();
       $("clipApply").onclick = async () => {
         const plan = estimate();
@@ -161,7 +222,7 @@
         job = { cancelled: false };
         busy = true;
         pause();
-        dlg.querySelector("video").pause();
+        view?.pause();
         dlg
           .querySelectorAll("input,select")
           .forEach((n) => (n.disabled = true));
@@ -171,7 +232,7 @@
           if (scene !== owner) throw Error("Project changed before importing.");
           if (destination === "add" && scene.layers.length >= 12)
             throw Error("There is room for twelve layers.");
-          const sink = new Mediabunny.CanvasSink(track, {
+          const sink = loop ? null : new Mediabunny.CanvasSink(track, {
               width: plan.width,
               height: plan.height,
               fit: "contain",
@@ -180,9 +241,8 @@
             frames = [];
           let n = 0,
             bytes = 0;
-          for await (const frame of sink.canvasesAtTimestamps(
-            plan.times.map((t) => first + t),
-          )) {
+          const wanted = plan.times.map((t) => first + t);
+          for await (const frame of loop ? loop.frames(wanted, plan.width, plan.height) : sink.canvasesAtTimestamps(wanted)) {
             if (job.cancelled) throw Error("Import cancelled.");
             if (!frame)
               throw Error(

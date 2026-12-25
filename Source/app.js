@@ -453,8 +453,8 @@ async function importImage(file) {
   if (/\.zip$/i.test(file.name)) return importSequence(file);
   if (/\.jagodither$/i.test(file.name)) return readProject(file);
   if (/\.ditherrecipe$/i.test(file.name)) return readProject(file, true);
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
-    throw Error('Choose a PNG, JPEG or WebP picture, a short video or a Dither project.');
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/apng'].includes(file.type))
+    throw Error('Choose a PNG, JPEG, WebP or GIF picture, a short video or a Dither project.');
   if (file.size > 20 * 1024 * 1024) throw Error('Use an image below 20 MB.');
   const url = URL.createObjectURL(file);
   try {
